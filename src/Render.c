@@ -11,6 +11,7 @@
 #include "Player.h"
 #include "Render.h"
 #include "SDL_Video.h"
+#include "HwRender.h"
 
 #define FIXED_VERSION 1
 
@@ -102,6 +103,8 @@ void Render_freeRuntime(Render_t* render) {
 
 	int i;
 
+	HwRender_flushTextures(render);	// [GPU] made of the media
+
 	SDL_free(render->mediaTexels);
 	render->mediaTexels = NULL;
 
@@ -154,6 +157,7 @@ void Render_freeRuntime(Render_t* render) {
 void Render_free(Render_t* render, boolean freePtr)
 {
 	Render_freeRuntime(render);
+	HwRender_free(render);	// [GPU] (before SDL_Close destroys the renderer)
 	SDL_free(render->ceilingColor);
 	SDL_free(render->floorColor);
 	SDL_free(render->columnScale);
@@ -193,8 +197,22 @@ int Render_startup(Render_t* render)
 
 	w = sdlVideo.rendererW;
 	h = sdlVideo.rendererH;
-	render->piDIB = SDL_CreateTexture(sdlVideo.renderer,
-		SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, w, h);
+
+	// [GPU] The view on the GPU (HwRender.c), unless DOOMRPG_RENDER says "software" (or "both": the two, for
+	// comparisons; the GPU's drawn). The software's frame is a texture uploaded every frame, then (SDL's GLES2 renderer
+	// takes no RGB565) converted to 32 bits on the CPU on the way.
+	{
+		const char* mode = SDL_getenv("DOOMRPG_RENDER");
+		render->swRender = mode && (SDL_strcmp(mode, "software") == 0 || SDL_strcmp(mode, "both") == 0);
+		render->hwRender = !mode || SDL_strcmp(mode, "software") != 0;
+	}
+	if (render->hwRender) {
+		HwRender_init(render);
+	}
+	if (render->swRender) {
+		render->piDIB = SDL_CreateTexture(sdlVideo.renderer,
+			SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, w, h);
+	}
 
 	render->pitch = (((w * SDL_BYTESPERPIXEL(SDL_PIXELFORMAT_RGB565)) + 3) & ~3);
 	render->framebuffer = SDL_calloc(1, render->pitch * h);
@@ -243,6 +261,7 @@ void Render_loadPalettes(Render_t* render)
 	}
 
 	SDL_free(fData);
+	HwRender_flushTextures(render);	// [GPU] made with the palettes
 
 	render->paletteMemory = DoomRPG_freeMemory() - render->paletteMemory;
 	//printf("paletteMemory %d\n", render->paletteMemory);
@@ -287,6 +306,8 @@ void Render_setGrayPalettes(Render_t* render)
 	color = render->ceilingColor[0];
 	grayColor = (((color & 0xf800) >> 10) + ((color >> 5) & 0x3f) + ((color & 0x1f) << 1)) / 3; //RGB
 	render->ceilingColor[0] = ((grayColor >> 1) << 11) | (grayColor << 5) | (grayColor >> 1);
+
+	HwRender_flushTextures(render);	// [GPU] made with the palettes and the planes
 }
 
 
@@ -953,6 +974,7 @@ boolean Render_loadTexels(Render_t* render)
 
 	SDL_free(render->mediaTexels);
 	render->mediaTexels = SDL_malloc(i7 * sizeof(*render->mediaTexels));
+	render->mediaTexelsSize = i7;
 
 
 	int dataSize;
@@ -1258,6 +1280,11 @@ void Render_render(Render_t* render, int viewx, int viewy, int viewz, unsigned i
 	render->screenRight = render->screenWidth - render->doomRpg->doomCanvas->shakeX;
 	render->screenBottom = render->screenHeight - render->doomRpg->doomCanvas->shakeY;
 
+	if (render->hwRender) {	// [GPU] a new view, at render->pixels
+		HwRender_beginScene(render, render->screenX + render->doomRpg->doomCanvas->shakeX,
+			render->screenY + render->doomRpg->doomCanvas->shakeY);
+	}
+
 	Render_initColumnScale(render);
 
 	render->currentFrameTime = DoomRPG_GetTimeMS();
@@ -1311,6 +1338,13 @@ void Render_initColumnScale(Render_t* render)
 void Render_renderFloorAndCeilingSolidBG(Render_t* render)
 {
 	int i, h, pitch;
+
+	if (render->hwRender) {
+		HwRender_solidBackground(render);	// [GPU]
+	}
+	if (!render->swRender) {
+		return;
+	}
 
 	pitch = ((render->pitch * render->screenY) + (render->screenX * sizeof(short)));
 
@@ -1420,6 +1454,13 @@ void Render_spanPlane(Render_t* render, int x, int y, short** planeTextures, int
 {
 	short* pixels;
 	int offset1, offset2;
+
+	if (render->hwRender) {	// [GPU]
+		HwRender_planeRow(render, x, y, planeTextures != render->planeTextures, param_5, param_6, param_7, param_8, cnt);
+	}
+	if (!render->swRender) {
+		return;
+	}
 
 	pixels = render->pixels + (render->pitch >> 1) * y + x;
 	while (--cnt >= 0)
@@ -2099,7 +2140,12 @@ void Render_drawWallSpans(Render_t* render, Line_t* line)
 			}
 
 			if (render->spanFunction) {
-				render->spanFunction(render, i5, i16, i17, i14, i15);
+				if (render->hwRender) {	// [GPU] v from the top of the texture's column
+					HwRender_wallColumn(render, line->texture, i5, i16, i13, i17 - ((i9 + (i13 << 6)) << 12), i14, i15);
+				}
+				if (render->swRender) {
+					render->spanFunction(render, i5, i16, i17, i14, i15);
+				}
 			}
 		}
 		i5++;
@@ -2416,7 +2462,12 @@ void Render_drawSpriteSpan(Render_t* render, Line_t* line)
 				}
 
 				if (render->spanFunction) {
-					render->spanFunction(render, i5, i23, i24, i16, i22);
+					if (render->hwRender) {	// [GPU] v from the sprite's row 0 (the run's is i18)
+						HwRender_spriteRun(render, s, i5, i23, i15, (i18 << 12) + (i24 - (i21 << 12)), i16, i22);
+					}
+					if (render->swRender) {
+						render->spanFunction(render, i5, i23, i24, i16, i22);
+					}
 				}
 			}
 		}
@@ -2429,6 +2480,8 @@ void Render_getSpanMode(Render_t* render, int palOffset, byte spanMode)
 	int i;
 	int color, red, green, blue;
 
+	render->hwMode = spanMode;	// [GPU] what the spans are drawn with
+	render->hwDamage = render->damageBlend;
 	render->spanPalettes = render->mediaPalettes + palOffset;
 
 	if (render->damageBlend) {
@@ -2831,7 +2884,12 @@ void Render_draw2DSprite(Render_t* render, int weaponFrame, int flashFrame, int 
 			}
 
 			if (render->spanFunction) {
-				render->spanFunction(render, i15, i22, i23, i6 << 4, i21);
+				if (render->hwRender) {	// [GPU] v from the sprite's row 0 (the run's is i18)
+					HwRender_spriteRun(render, i9, i15, i22, i5, (i18 << 12) + (i23 - (i20 << 12)), i6 << 4, i21);
+				}
+				if (render->swRender) {
+					render->spanFunction(render, i15, i22, i23, i6 << 4, i21);
+				}
 			}
 		}
 
@@ -2847,6 +2905,12 @@ void Render_fadeScreen(Render_t* render, int fade)
 	int r, g, b;
 	short* pixels;
 
+	if (render->hwRender) {
+		HwRender_fade(render, fade);	// [GPU]
+	}
+	if (!render->swRender) {
+		return;
+	}
 	pixels = (short*)&render->framebuffer[render->pitch * render->screenY + render->screenX * sizeof(short)];
 	pitch = render->pitch >> 1;
 
@@ -2883,7 +2947,7 @@ void Render_setBerserkColor(Render_t* render) {
     byte red;
 
     pitch = render->pitch;
-    for (i = 0; i < render->screenHeight; i++) {
+    for (i = 0; render->swRender && i < render->screenHeight; i++) {
         pixels = render->pixels + ((pitch >> 1) * i);
         for (j = 0; j < render->screenWidth; j++) {
 
@@ -2903,8 +2967,6 @@ void Render_setBerserkColor(Render_t* render) {
     const int sy = render->screenY;
     const int sw = render->screenWidth;
     const int sh = render->screenHeight;
-
-    SDL_UpdateTexture(render->piDIB, NULL, render->framebuffer, render->pitch); // Исправлен pitch
 
     SDL_Rect srcRect = { sx, sy, sw, sh };
     SDL_Rect dstRect = { sx, sy, sw, sh };
@@ -2930,6 +2992,12 @@ void Render_setBerserkColor(Render_t* render) {
     srcRect.w = dstRect.w;
     srcRect.h = dstRect.h;
 
+    if (render->hwRender) {	// [GPU] the tint into the view, the view drawn again
+        HwRender_berserk(render);
+        HwRender_draw(render, &srcRect, &dstRect);
+        return;
+    }
+    SDL_UpdateTexture(render->piDIB, NULL, render->framebuffer, render->pitch); // Исправлен pitch
     SDL_RenderCopy(sdlVideo.renderer, render->piDIB, &srcRect, &dstRect);
 }
 

@@ -1963,7 +1963,9 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 				sdlVideo.vSync ^= true;
 				strncpy(menuSystem->items[itemId].textField2, sdlVideo.vSync ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 
+#ifndef ANDROID	// (Android: the swap interval stays 1, the app's frame pacing (Swappy) sets the rate)
 				SDL_SetHint(SDL_HINT_RENDER_VSYNC, sdlVideo.vSync ? "1" : "0");
+#endif
 			}
 			else if (itemId == 3) { // New integer scaling Option
 				sdlVideo.integerScaling ^= true;

@@ -18,6 +18,7 @@
 #include "EntityDef.h"
 #include "Combat.h"
 #include "SDL_Video.h"
+#include "HwRender.h"
 #include "DoomTranslator.h"
 
 static char processing[] = "Processing...";
@@ -1305,12 +1306,14 @@ void DoomCanvas_drawRGB(DoomCanvas_t* doomCanvas)
     const int sw = doomCanvas->render->screenWidth;
     const int sh = doomCanvas->render->screenHeight;
 
-    SDL_UpdateTexture(
-            doomCanvas->render->piDIB,
-            NULL,
-            doomCanvas->render->framebuffer,
-            doomCanvas->render->pitch
-    );
+    if (!doomCanvas->render->hwRender) {
+        SDL_UpdateTexture(
+                doomCanvas->render->piDIB,
+                NULL,
+                doomCanvas->render->framebuffer,
+                doomCanvas->render->pitch
+        );
+    }
 
     SDL_SetRenderDrawColor(sdlVideo.renderer, 0, 0, 0, 255);
     SDL_RenderClear(sdlVideo.renderer);
@@ -1343,6 +1346,10 @@ void DoomCanvas_drawRGB(DoomCanvas_t* doomCanvas)
     srcRect.w = dstRect.w;
     srcRect.h = dstRect.h;
 
+    if (doomCanvas->render->hwRender) {	// [GPU] the view drawn by the GPU (HwRender.c)
+        HwRender_draw(doomCanvas->render, &srcRect, &dstRect);
+        return;
+    }
     SDL_RenderCopy(
             sdlVideo.renderer,
             doomCanvas->render->piDIB,

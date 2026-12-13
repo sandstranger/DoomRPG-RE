@@ -16,6 +16,7 @@
 #ifdef ANDROID
 #include <SDL_main.h>
 #include "Sound.h"
+#include "SwappyController.h"
 #endif
 
 extern DoomRPG_t* doomRpg;
@@ -255,6 +256,15 @@ int main(int argc, char* args[])
 			UpTime = currentTimeMillis + 15;
 			DoomRPG_loopGame(doomRpg);
 		}
+		else {
+			// Asleep until an event comes or the next 15 ms frame step does: the loop spun here, a core at 100% for the
+			// rest of each step whenever the frame was done sooner (Swappy's swap returns early when the frame pacing
+			// runs faster than the step). The event stays queued for the next pass's polling, as before.
+			const int wait = UpTime - (int)DoomRPG_GetUpTimeMS() + 1;
+			if (wait > 0) {
+				SDL_WaitEventTimeout(NULL, wait > 16 ? 16 : wait);
+			}
+		}
 	}
 	closeZipFile(&zipFile);
 	DoomRPG_FreeAppData(doomRpg);
@@ -264,6 +274,7 @@ int main(int argc, char* args[])
 	SDL_CloseAudio();
 	SDL_Close();
 #if ANDROID
+    DestroySwappy();	// (the exit() paths: Swappy's atexit handler)
     freeChars(&g_pathToZipFile);
     freeChars(&g_pathToUserFolder);
     freeChars(&g_pathToSDLControllerDB);

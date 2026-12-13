@@ -17,6 +17,9 @@
 #include "Combat.h"
 #include "SDL_Video.h"
 #include "Z_Zip.h"
+#ifdef ANDROID
+#include "SwappyController.h"
+#endif
 #include <stdarg.h> //va_list|va_start|va_end
 
 DoomRPG_t* doomRpg = NULL;
@@ -1021,6 +1024,15 @@ void DoomRPG_setColor(DoomRPG_t* doomrpg, int color)
 
 void DoomRPG_flushGraphics(DoomRPG_t* doomrpg)
 {
+#ifdef ANDROID
+	// Every frame through Swappy, the app's frame pacing. SDL_RenderPresent is the renderer's commands sent to GL
+	// (SDL_RenderFlush) and then SDL_GL_SwapWindow, a plain eglSwapBuffers: Swappy's swap takes its place (SDL's when
+	// Swappy does not swap: a capture tool, no surface)
+	SDL_RenderFlush(sdlVideo.renderer);
+	if (SwappySwapBuffers()) {
+		return;
+	}
+#endif
 	SDL_RenderPresent(sdlVideo.renderer);
 }
 

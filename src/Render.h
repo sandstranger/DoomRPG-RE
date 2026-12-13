@@ -188,6 +188,14 @@ typedef struct Render_s
 	// New [GEC]
 	// Needed to avoid buffer overflows like in sector 5
 	int textureCnt, spriteCnt;
+
+	// [GPU] The 3D view drawn by the GPU through SDL_Renderer (HwRender.c), or by the software as before
+	// (DOOMRPG_RENDER=software; "both" for comparisons)
+	struct HwRender_s* hw;
+	boolean hwRender, swRender;
+	byte hwMode;		// the last Render_getSpanMode's mode and damage tint
+	boolean hwDamage;
+	int mediaTexelsSize;	// bytes in mediaTexels
 } Render_t;
 
 Render_t* Render_init(Render_t * render, DoomRPG_t* doomRpg);

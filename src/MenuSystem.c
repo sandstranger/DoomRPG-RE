@@ -13,6 +13,7 @@
 #include "MenuSystem.h"
 #include "Sound.h"
 #include "SDL_Video.h"
+#include "HwRender.h"
 #include "DoomTranslator.h"
 
 MenuSystem_t* MenuSystem_init(MenuSystem_t* menuSystem, DoomRPG_t* doomRpg)
@@ -307,6 +308,9 @@ void MenuSystem_paint(MenuSystem_t* menuSystem)
 
 		if (menuSystem->menu == MENU_ITEMS_CONFIRM || (menuSystem->menu == MENU_STORE_BUY && (doomRpg->menu->f701a != (byte)-1))) {
 			SDL_memset(doomRpg->render->framebuffer, 0, doomRpg->render->pitch * sdlVideo.rendererH);
+			if (doomRpg->render->hwRender) {
+				HwRender_clearScene(doomRpg->render);	// [GPU]
+			}
 
 			ent = EntityDef_find(menuSystem->doomRpg->entityDef, (byte)4, (byte)(25 + doomRpg->menu->f701a));
 

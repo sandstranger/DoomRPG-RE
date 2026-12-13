@@ -352,6 +352,12 @@ void SDL_InitVideo(void)
 #ifdef ANDROID
     sdlVideo.fullScreen = true;
 
+    // A window without depth and stencil buffers: SDL_Renderer draws with neither, and a tile GPU writes them out to
+    // memory every frame its work is flushed before the swap (Swappy's fence does). Android picks the window's EGL
+    // config when it makes the window.
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+
     SDL_DisplayMode displayMode;
     SDL_GetDesktopDisplayMode(0, &displayMode);
 
@@ -381,9 +387,17 @@ void SDL_InitVideo(void)
 
 #if ANDROID
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
+    // SDL_Renderer's command batching. SDL2 turns it off once a render driver is named, and sdl2-compat follows: it
+    // flushed after every draw, each a draw call of its own with its vertices uploaded into one of 8 rotating buffers,
+    // which the frame's render pass still reads on a tile GPU. The game makes no GL calls of its own.
+    SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
 #endif
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+#ifdef ANDROID
+	SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");	// (the swap interval stays 1: the app's frame pacing (Swappy) sets the rate)
+#else
 	SDL_SetHint(SDL_HINT_RENDER_VSYNC, sdlVideo.vSync ? "1" : "0");
+#endif
 
 	sdlVideo.renderer = SDL_CreateRenderer(sdlVideo.window, -1, SDL_RENDERER_ACCELERATED);
 
