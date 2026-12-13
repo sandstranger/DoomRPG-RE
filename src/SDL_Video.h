@@ -36,6 +36,8 @@ extern FluidSynth_t fluidSynth;
 
 void SDL_InitAudio(void);
 void SDL_CloseAudio(void);
+// The music players the mixer's music hook asks whether they play; NULL, 0 before they are deleted
+void SDL_SetMusicPlayers(fluid_player_t* const* players, int count);
 void CloseController();
 void OpenController(int deviceId);
 void RescanAndOpenFirstConnectedDevice();

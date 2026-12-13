@@ -525,18 +525,86 @@ void SDL_RenderDrawCircle(SDL_Renderer* renderer, int x, int y, int r)
 
 
 //---------------
+// The music. fluidsynth renders it into SDL_mixer's stream (Mix_HookMusic), on the thread that mixes the sound effects.
+// It had an audio driver of its own: a second output stream (on Android another Oboe stream, which resampled it from
+// 44.1 kHz) that rendered the synth, its reverb and its chorus all game long, silence included, and on in the
+// background. Now the synth renders only while a player plays, a voice sounds, or the effects' tail after them rings;
+// otherwise the hook leaves the mixer's silence, and nothing of the synth runs.
+#define MUSIC_TAIL_SECONDS 5
+
+static fluid_player_t* musicPlayers[4];
+static int musicPlayerCount;
+static int musicFrequency;
+static int musicTailFrames;	// (the mixer's thread only)
+static bool musicHooked;
+
+static void SDLCALL SDL_MusicHook(void* udata, Uint8* stream, int len)
+{
+	const int frames = len / (int)(2 * sizeof(Sint16));
+	// A stopped player's notes are cut by its callback, inside the next render: they count as voices until then
+	bool sounding = fluid_synth_get_active_voice_count(fluidSynth.synth) > 0;
+	(void)udata;
+
+	for (int i = 0; i < musicPlayerCount && !sounding; i++) {
+		sounding = fluid_player_get_status(musicPlayers[i]) == FLUID_PLAYER_PLAYING;
+	}
+	if (sounding) {
+		musicTailFrames = musicFrequency * MUSIC_TAIL_SECONDS;
+	}
+	else if (musicTailFrames <= 0) {
+		return;
+	}
+	else {
+		musicTailFrames -= frames;
+	}
+
+	// The stream holds the mixer's silence, and the sound effects are mixed over this afterwards
+	fluid_synth_write_s16(fluidSynth.synth, frames, stream, 0, 2, stream, 1, 2);
+}
+
+void SDL_SetMusicPlayers(fluid_player_t* const* players, int count)
+{
+	// Swapped with the hook out: Mix_HookMusic takes the mixer's lock, so its thread never looks at a deleted player
+	if (musicHooked) {
+		Mix_HookMusic(NULL, NULL);
+	}
+	musicPlayerCount = 0;
+	for (int i = 0; i < count && musicPlayerCount < (int)SDL_arraysize(musicPlayers); i++) {
+		if (players[i] != NULL) {
+			musicPlayers[musicPlayerCount++] = players[i];
+		}
+	}
+	if (musicHooked) {
+		Mix_HookMusic(SDL_MusicHook, NULL);
+	}
+}
+
 void SDL_InitAudio(void)
 {
+	int frequency = 0, channels = 0;
+	Uint16 format = 0;
+	bool hookMusic;
+
 	printf("SDL_InitAudio\n");
 
 	fluidSynth.settings = NULL;
 	fluidSynth.synth = NULL;
 	fluidSynth.adriver = NULL;
 
+	// The mixer first: the synth renders at the rate its stream got
+	if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0) {
+		DoomRPG_Error("Could not initialize SDL Mixer: %s", Mix_GetError());
+	}
+	Mix_QuerySpec(&frequency, &format, &channels);
+	hookMusic = (channels == 2) && (format == AUDIO_S16SYS) && (frequency >= 8000) && (frequency <= 96000);
+
 	// create the settings
 	fluidSynth.settings = new_fluid_settings();
 	if (fluidSynth.settings == NULL) {
 		DoomRPG_Error("Failed to create the settings");
+	}
+	if (hookMusic) {
+		fluid_settings_setnum(fluidSynth.settings, "synth.sample-rate", (double)frequency);
 	}
 
 	// create the synthesizer
@@ -545,6 +613,23 @@ void SDL_InitAudio(void)
 		DoomRPG_Error("Failed to create the synthesizer");
 	}
 
+	if (fluid_is_soundfont("gm.sf2")) {
+		fluid_synth_sfload(fluidSynth.synth, "gm.sf2", 1);
+	}
+	else {
+		DoomRPG_Error("Cannot find the soundfont %s file", "gm.sf2");
+	}
+
+	if (hookMusic) {
+		musicFrequency = frequency;
+		musicTailFrames = 0;
+		musicHooked = true;
+		Mix_HookMusic(SDL_MusicHook, NULL);
+		return;
+	}
+
+	// A stream the synth cannot write into (not 16 bit stereo): its own audio driver, as before
+	SDL_Log("SDL_mixer opened %d Hz, %d channels, format 0x%x: the music gets an audio driver of its own", frequency, channels, format);
 #ifdef ANDROID
 	// The driver by name: the default is the first one fluidsynth was built with, and a build
 	// that found OSS headers in the NDK put OSS (/dev/dsp, not on Android) before Oboe.
@@ -560,20 +645,16 @@ void SDL_InitAudio(void)
 		// Still not fatal, the sound effects play through SDL_mixer
 		SDL_Log("Failed to create the fluidsynth audio driver, no music");
 	}
-
-	if (fluid_is_soundfont("gm.sf2")) {
-		fluid_synth_sfload(fluidSynth.synth, "gm.sf2", 1);
-	}
-	else {
-		DoomRPG_Error("Cannot find the soundfont %s file", "gm.sf2");
-	}
-
-	if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0) {
-		DoomRPG_Error("Could not initialize SDL Mixer: %s", Mix_GetError());
-	}
 }
 
 void SDL_CloseAudio(void) {
+
+	// The mixer's thread stops calling into the synth before it goes
+	if (musicHooked) {
+		Mix_HookMusic(NULL, NULL);
+		musicHooked = false;
+	}
+	musicPlayerCount = 0;
 
 	delete_fluid_audio_driver(fluidSynth.adriver);
 	delete_fluid_synth(fluidSynth.synth);

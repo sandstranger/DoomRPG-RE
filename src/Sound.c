@@ -119,6 +119,14 @@ Sound_t* Sound_init(Sound_t* sound, DoomRPG_t* doomRpg)
 			SDL_free(fdata);
 		}
 	}
+
+	{
+		// The mixer's music hook renders the synth while one of these plays
+		fluid_player_t* players[] = {
+			(fluid_player_t*)sound->audioFiles[0].ptr, (fluid_player_t*)sound->audioFiles[1].ptr, (fluid_player_t*)sound->audioFiles[3].ptr
+		};
+		SDL_SetMusicPlayers(players, (int)SDL_arraysize(players));
+	}
 #endif
 
 	return sound;
@@ -129,6 +137,7 @@ void Sound_free(Sound_t* sound, boolean freePtr)
 	Sound_freeSounds(sound);
 
 #if INIT_ALLSOUNDS
+	SDL_SetMusicPlayers(NULL, 0);	// (before the players go)
 	for (int i = 0; i < MAX_AUDIOFILES; i++) {
 		if ((i == 0) || (i == 1) || (i == 3)) { // Midi Files
 			//Mix_FreeMusic((Mix_Music*)sound->audioFiles[i].ptr);
