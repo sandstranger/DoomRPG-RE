@@ -142,132 +142,125 @@ SDLVidModes_t* generateVideoModes(int nativeWidth, int nativeHeight, int* outCou
 }
 #endif
 
-void OpenController(int deviceId){
-
-    if (sdlController.gGameController || sdlController.gJoystick){
-        return;
-    }
-
-    printf("Joysticks connected: %d\n", SDL_NumJoysticks());
-
-    // Open game controller and check if it supports rumble
-    sdlController.gGameController = SDL_GameControllerOpen(deviceId);
-    if (sdlController.gGameController) {
-        // Check if joystick supports Rumble
-       if (!SDL_GameControllerHasRumble(sdlController.gGameController)) {
-            printf("Warning: Game controller does not have rumble! SDL Error: %s\n", SDL_GetError());
-        }
-    }
-
-    // Load joystick if game controller could not be loaded
-    if (sdlController.gGameController == NULL) {
-        // Open first joystick
-        sdlController.gJoystick = SDL_JoystickOpen(deviceId);
-        if (sdlController.gJoystick == NULL) {
-            printf("Warning: Unable to open joystick! SDL Error: %s\n", SDL_GetError());
-        }
-        else
-        {
-            // Check if joystick supports haptic
-            if (!SDL_JoystickIsHaptic(sdlController.gJoystick)) {
-                printf("Warning: Controller does not support haptics! SDL Error: %s\n", SDL_GetError());
-            }
-            else
-            {
-                // Get joystick haptic device
-                sdlController.gJoyHaptic = SDL_HapticOpenFromJoystick(sdlController.gJoystick);
-                if (sdlController.gJoyHaptic == NULL) {
-                    printf("Warning: Unable to get joystick haptics! SDL Error: %s\n", SDL_GetError());
-                }
-                else
-                {
-                    // Initialize rumble
-                    if (SDL_HapticRumbleInit(sdlController.gJoyHaptic) < 0) {
-                        printf("Warning: Unable to initialize haptic rumble! SDL Error: %s\n", SDL_GetError());
-                    }
-                }
-            }
-        }
-    }
+// The gamepads. Every connected one is open and they play as one: the launcher's on-screen stick is a virtual gamepad next to a
+// real one. A raw joystick (one SDL has no mapping for) is read only while there is no gamepad at all.
+static void ClosePad(SDLPad_t* pad)
+{
+	if (pad->haptic) {
+		SDL_HapticClose(pad->haptic);
+	}
+	if (pad->controller) {
+		SDL_GameControllerClose(pad->controller);	// (its joystick with it)
+	}
+	else if (pad->joystick) {
+		SDL_JoystickClose(pad->joystick);
+	}
+	SDL_memset(pad, 0, sizeof(*pad));
 }
 
-void CloseController(){
-    if (sdlController.gGameController){
-        SDL_GameControllerClose(sdlController.gGameController);
-        sdlController.gGameController = NULL;
-    }
+static void OpenPad(int deviceId, boolean asController)
+{
+	const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(deviceId);
+	SDLPad_t* pad = NULL;
 
-    if (sdlController.gJoyHaptic){
-        SDL_HapticClose(sdlController.gJoyHaptic);
-        sdlController.gJoyHaptic = NULL;
-    }
+	for (int i = 0; i < MAX_PADS; ++i) {
+		if (!sdlController.pads[i].joystick) {
+			pad = pad ? pad : &sdlController.pads[i];
+		}
+		else if (sdlController.pads[i].id == id) {
+			return;
+		}
+	}
+	if (!pad) {
+		return;
+	}
 
-    if (sdlController.gJoystick){
-        SDL_JoystickClose(sdlController.gJoystick);
-        sdlController.gJoystick = NULL;
-    }
+	if (asController) {
+		pad->controller = SDL_GameControllerOpen(deviceId);
+		pad->joystick = pad->controller ? SDL_GameControllerGetJoystick(pad->controller) : NULL;
+	}
+	else {
+		pad->joystick = SDL_JoystickOpen(deviceId);
+		if (pad->joystick && SDL_JoystickIsHaptic(pad->joystick)) {
+			pad->haptic = SDL_HapticOpenFromJoystick(pad->joystick);
+			if (pad->haptic && SDL_HapticRumbleInit(pad->haptic) < 0) {
+				SDL_HapticClose(pad->haptic);
+				pad->haptic = NULL;
+			}
+		}
+	}
+	if (!pad->joystick) {
+		printf("Warning: Unable to open a gamepad! SDL Error: %s\n", SDL_GetError());
+		ClosePad(pad);
+		return;
+	}
+	pad->id = SDL_JoystickInstanceID(pad->joystick);
 }
 
-
-void RescanAndOpenFirstConnectedDevice(){
-    SDL_GameControllerUpdate();
-    if (sdlController.gGameController && !SDL_GameControllerGetAttached (sdlController.gGameController)){
-        CloseController();
-    }
-
-    if (sdlController.gJoystick && !SDL_JoystickGetAttached(sdlController.gJoystick)){
-        CloseController();
-    }
-
-    const int numJoysticks = SDL_NumJoysticks();
-
-    for (int joyIdx = numJoysticks - 1; joyIdx >= 0; --joyIdx) {
-        // at first open only game controllers
-        if (SDL_IsGameController(joyIdx)) {
-
-            const char* name = SDL_GameControllerNameForIndex(joyIdx);
-            if (name && (
-                    strstr(name, "remote") ||
-                    strstr(name, "AOSP") ||
-                    strstr(name, "TV") ||
-                    strstr(name, "input"))
-                    ) {
-                continue; // Пропускаем пульт
-            }
-
-            OpenController(joyIdx);
-
-            if (sdlController.gGameController || sdlController.gJoystick){
-                return;
-            }
-        }
-    }
-
-    for (int joyIdx = numJoysticks - 1; joyIdx >= 0; --joyIdx) {
-
-        const char* name = SDL_JoystickNameForIndex(joyIdx);
-        if (name && (
-                strstr(name, "remote") ||
-                strstr(name, "AOSP") ||
-                strstr(name, "TV") ||
-                strstr(name, "input"))
-                ) {
-            continue; // Пропускаем пульт
-        }
-
-        OpenController(joyIdx);
-
-        if (sdlController.gGameController || sdlController.gJoystick){
-            return;
-        }
-    }
+static boolean IsRemote(const char* name)
+{
+	return name && (strstr(name, "remote") || strstr(name, "AOSP") || strstr(name, "TV") || strstr(name, "input"));
 }
 
-#if ANDROID
-void rescanGameControllersForced(char *targetVirtualControllerGUID){
-    RescanAndOpenFirstConnectedDevice();
+void SDL_CloseGamepads(void)
+{
+	for (int i = 0; i < MAX_PADS; ++i) {
+		ClosePad(&sdlController.pads[i]);
+	}
 }
-#endif
+
+// Closes the pads that are gone and opens the new ones; the others stay as they are
+void SDL_RescanGamepads(void)
+{
+	const int numJoysticks = SDL_NumJoysticks();
+	boolean haveController = false;
+
+	for (int i = 0; i < numJoysticks; ++i) {
+		if (SDL_IsGameController(i) && !IsRemote(SDL_GameControllerNameForIndex(i))) {
+			haveController = true;
+		}
+	}
+	for (int i = 0; i < MAX_PADS; ++i) {
+		SDLPad_t* pad = &sdlController.pads[i];
+		if (pad->joystick && (!SDL_JoystickGetAttached(pad->joystick) || (haveController && !pad->controller))) {
+			ClosePad(pad);
+		}
+	}
+	for (int i = 0; i < numJoysticks; ++i) {
+		const boolean isController = SDL_IsGameController(i) ? true : false;
+		if (isController == haveController && !IsRemote(isController ? SDL_GameControllerNameForIndex(i) : SDL_JoystickNameForIndex(i))) {
+			OpenPad(i, isController);
+		}
+	}
+}
+
+boolean SDL_HasGamepad(void)
+{
+	for (int i = 0; i < MAX_PADS; ++i) {
+		if (sdlController.pads[i].joystick) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void SDL_RumbleGamepads(int ms)
+{
+	for (int i = 0; i < MAX_PADS; ++i) {
+		SDLPad_t* pad = &sdlController.pads[i];
+		// Use game controller
+		if (pad->controller) {
+			SDL_GameControllerRumble(pad->controller, 0, 0, 1); // Stop
+			SDL_GameControllerRumble(pad->controller, 0xFFFF, 0xFFFF, ms);
+		}
+		// Use haptics
+		else if (pad->haptic) {
+			SDL_HapticRumbleStop(pad->haptic);
+			SDL_HapticRumblePlay(pad->haptic, 1.0f, ms);
+		}
+	}
+}
+
 void SDL_InitVideo(void)
 {
 	Uint32 flags;
@@ -417,36 +410,17 @@ void SDL_InitVideo(void)
 	// Check for joysticks
 	SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
 
-	sdlController.gGameController = NULL;
-	sdlController.gJoystick = NULL;
-	sdlController.gJoyHaptic = NULL;
 	sdlController.deadZoneLeft = 25;
 	sdlController.deadZoneRight = 25;
 
-	if (SDL_NumJoysticks() < 1) {
-		printf("Warning: No joysticks connected!\n");
-	}
-	else {
-        RescanAndOpenFirstConnectedDevice();
-	}
+	SDL_RescanGamepads();
 }
 
 
 void SDL_Close(void)
 {
 	printf("SDL_Close\n");
-	//Close game controller or joystick with haptics
-	if (sdlController.gGameController) {
-		SDL_GameControllerClose(sdlController.gGameController);
-	}
-
-	if (sdlController.gJoyHaptic) {
-		SDL_HapticClose(sdlController.gJoyHaptic);
-	}
-
-	if (sdlController.gJoystick) {
-		SDL_JoystickClose(sdlController.gJoystick);
-	}
+	SDL_CloseGamepads();
 
 	if (sdlVideo.window) {
 		SDL_SetWindowFullscreen(sdlVideo.window, 0);
@@ -679,109 +653,130 @@ void SDL_CloseAudio(void) {
 
 //--------------------
 
-int SDL_GameControllerGetButtonID(void)
+// The stick as a d-pad: one direction at a time, the one it is pushed to the most, from the menu's dead zone on. A direction holds on
+// until the stick is well out of it: on the edge of the dead zone and on a diagonal it would come again and again, a turn each time.
+// 'up' is the first of the four, in the order of the buttons' enum: up, down, left, right
+static void ReadStick(float x, float y, int deadZone, int up, boolean* down)
 {
-	int deadZoneLeft, deadZoneRight;
+	const float push[4] = { -y, y, -x, x };
+	const float length = SDL_sqrtf(x * x + y * y);
+	const float press = SDL_clamp((float)deadZone / 100.0f, 0.1f, 0.95f);
+	int held = -1, most = 0;
 
-	deadZoneLeft = (sdlController.deadZoneLeft * 32768) / 100;
-	deadZoneRight = (sdlController.deadZoneRight * 32768) / 100;
+	for (int i = 0; i < 4; ++i) {
+		if (down[up + i]) {
+			held = i;
+		}
+		down[up + i] = false;
+		if (push[i] > push[most]) {
+			most = i;
+		}
+	}
+	if (held >= 0 && length >= press * 0.75f && push[held] >= push[most] * 0.7f) {
+		down[up + held] = true;
+	}
+	else if (length >= press) {
+		down[up + most] = true;
+	}
+}
 
-	if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_A)) {
-		return CONTROLLER_BUTTON_A;
+// Of the sticks of all the pads the one pushed the furthest counts, whole
+static void Furthest(float* x, float* y, int padX, int padY)
+{
+	const float fx = (float)padX / 32767.0f, fy = (float)padY / 32767.0f;
+	if (fx * fx + fy * fy > *x * *x + *y * *y) {
+		*x = fx;
+		*y = fy;
 	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_B)) {
-		return CONTROLLER_BUTTON_B;
+}
+
+static int JoystickAxis(SDL_Joystick* joystick, int axis)
+{
+	return axis < SDL_JoystickNumAxes(joystick) ? SDL_JoystickGetAxis(joystick, axis) : 0;
+}
+
+// The button held on the gamepads, all of them as one: of several the first of this order
+int SDL_GamepadGetButtonID(void)
+{
+	static const struct { int button, id; } controllerButtons[] = {
+		{ SDL_CONTROLLER_BUTTON_A, CONTROLLER_BUTTON_A },
+		{ SDL_CONTROLLER_BUTTON_B, CONTROLLER_BUTTON_B },
+		{ SDL_CONTROLLER_BUTTON_X, CONTROLLER_BUTTON_X },
+		{ SDL_CONTROLLER_BUTTON_Y, CONTROLLER_BUTTON_Y },
+		{ SDL_CONTROLLER_BUTTON_BACK, CONTROLLER_BUTTON_BACK },
+		{ SDL_CONTROLLER_BUTTON_START, CONTROLLER_BUTTON_START },
+		{ SDL_CONTROLLER_BUTTON_LEFTSTICK, CONTROLLER_BUTTON_LEFT_STICK },
+		{ SDL_CONTROLLER_BUTTON_RIGHTSTICK, CONTROLLER_BUTTON_RIGHT_STICK },
+		{ SDL_CONTROLLER_BUTTON_LEFTSHOULDER, CONTROLLER_BUTTON_LEFT_BUMPER },
+		{ SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, CONTROLLER_BUTTON_RIGHT_BUMPER },
+		{ SDL_CONTROLLER_BUTTON_DPAD_UP, CONTROLLER_BUTTON_DPAD_UP },
+		{ SDL_CONTROLLER_BUTTON_DPAD_DOWN, CONTROLLER_BUTTON_DPAD_DOWN },
+		{ SDL_CONTROLLER_BUTTON_DPAD_LEFT, CONTROLLER_BUTTON_DPAD_LEFT },
+		{ SDL_CONTROLLER_BUTTON_DPAD_RIGHT, CONTROLLER_BUTTON_DPAD_RIGHT }
+	};
+	// a raw joystick's, in the usual order
+	static const int joystickButtons[] = {
+		CONTROLLER_BUTTON_A, CONTROLLER_BUTTON_B, CONTROLLER_BUTTON_X, CONTROLLER_BUTTON_Y,
+		CONTROLLER_BUTTON_LEFT_BUMPER, CONTROLLER_BUTTON_RIGHT_BUMPER, CONTROLLER_BUTTON_BACK, CONTROLLER_BUTTON_START,
+		CONTROLLER_BUTTON_LEFT_STICK, CONTROLLER_BUTTON_RIGHT_STICK
+	};
+	static boolean down[CONTROLLER_BUTTON_MAX];	// (the sticks' directions and the triggers of the last call: they hold on)
+	float leftX = 0, leftY = 0, rightX = 0, rightY = 0;
+	int leftTrigger = 0, rightTrigger = 0, i, j;
+
+	for (i = CONTROLLER_BUTTON_A; i <= CONTROLLER_BUTTON_DPAD_RIGHT; ++i) {
+		down[i] = false;
 	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_X)) {
-		return CONTROLLER_BUTTON_X;
+	for (i = 0; i < MAX_PADS; ++i) {
+		const SDLPad_t* pad = &sdlController.pads[i];
+		if (pad->controller) {
+			for (j = 0; j < (int)SDL_arraysize(controllerButtons); ++j) {
+				if (SDL_GameControllerGetButton(pad->controller, (SDL_GameControllerButton)controllerButtons[j].button)) {
+					down[controllerButtons[j].id] = true;
+				}
+			}
+			Furthest(&leftX, &leftY, SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_LEFTY));
+			Furthest(&rightX, &rightY, SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_RIGHTX), SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_RIGHTY));
+			leftTrigger = SDL_max(leftTrigger, SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT));
+			rightTrigger = SDL_max(rightTrigger, SDL_GameControllerGetAxis(pad->controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
+		}
+		else if (pad->joystick) {
+			const Uint8 hat = SDL_JoystickNumHats(pad->joystick) > 0 ? SDL_JoystickGetHat(pad->joystick, 0) : SDL_HAT_CENTERED;
+			for (j = 0; j < (int)SDL_arraysize(joystickButtons) && j < SDL_JoystickNumButtons(pad->joystick); ++j) {
+				if (SDL_JoystickGetButton(pad->joystick, j)) {
+					down[joystickButtons[j]] = true;
+				}
+			}
+			if (hat & SDL_HAT_UP) down[CONTROLLER_BUTTON_DPAD_UP] = true;
+			if (hat & SDL_HAT_DOWN) down[CONTROLLER_BUTTON_DPAD_DOWN] = true;
+			if (hat & SDL_HAT_LEFT) down[CONTROLLER_BUTTON_DPAD_LEFT] = true;
+			if (hat & SDL_HAT_RIGHT) down[CONTROLLER_BUTTON_DPAD_RIGHT] = true;
+			Furthest(&leftX, &leftY, JoystickAxis(pad->joystick, 0), JoystickAxis(pad->joystick, 1));
+			Furthest(&rightX, &rightY, JoystickAxis(pad->joystick, 3), JoystickAxis(pad->joystick, 2));
+		}
 	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_Y)) {
-		return CONTROLLER_BUTTON_Y;
+	ReadStick(leftX, leftY, sdlController.deadZoneLeft, CONTROLLER_BUTTON_LAXIS_UP, down);
+	ReadStick(rightX, rightY, sdlController.deadZoneRight, CONTROLLER_BUTTON_RAXIS_UP, down);
+	// a trigger was held as soon as it was not exactly at rest, and the sticks did nothing meanwhile
+	down[CONTROLLER_BUTTON_LEFT_TRIGGER] = leftTrigger >= (down[CONTROLLER_BUTTON_LEFT_TRIGGER] ? 11469 : 16384);
+	down[CONTROLLER_BUTTON_RIGHT_TRIGGER] = rightTrigger >= (down[CONTROLLER_BUTTON_RIGHT_TRIGGER] ? 11469 : 16384);
+
+	for (i = CONTROLLER_BUTTON_A; i <= CONTROLLER_BUTTON_DPAD_RIGHT; ++i) {
+		if (down[i]) {
+			return i;
+		}
 	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_BACK)) {
-		return CONTROLLER_BUTTON_BACK;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_START)) {
-		return CONTROLLER_BUTTON_START;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_LEFTSTICK)) {
-		return CONTROLLER_BUTTON_LEFT_STICK;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
-		return CONTROLLER_BUTTON_RIGHT_STICK;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) {
-		return CONTROLLER_BUTTON_LEFT_BUMPER;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) {
-		return CONTROLLER_BUTTON_RIGHT_BUMPER;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_DPAD_UP)) {
-		return CONTROLLER_BUTTON_DPAD_UP;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) {
-		return CONTROLLER_BUTTON_DPAD_DOWN;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) {
-		return CONTROLLER_BUTTON_DPAD_LEFT;
-	}
-	else if (SDL_GameControllerGetButton(sdlController.gGameController, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) {
-		return CONTROLLER_BUTTON_DPAD_RIGHT;
-	}
-	else if (SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_TRIGGERLEFT)) {
+	if (down[CONTROLLER_BUTTON_LEFT_TRIGGER]) {
 		return CONTROLLER_BUTTON_LEFT_TRIGGER;
 	}
-	else if (SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {
+	if (down[CONTROLLER_BUTTON_RIGHT_TRIGGER]) {
 		return CONTROLLER_BUTTON_RIGHT_TRIGGER;
 	}
-	else {
-
-		// Y axis motion
-		int16_t yVal = SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_LEFTY);
-		// Below of dead zone
-		if (yVal < -deadZoneLeft) {
-			return CONTROLLER_BUTTON_LAXIS_UP;
-		}
-		// Above of dead zone
-		else if (yVal > deadZoneLeft) {
-			return CONTROLLER_BUTTON_LAXIS_DOWN;
-		}
-
-		// X axis motion
-		int16_t xVal = SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_LEFTX);
-		// Left of dead zone
-		if (xVal < -deadZoneLeft) {
-			return CONTROLLER_BUTTON_LAXIS_LEFT;
-		}
-		// Right of dead zone
-		else if (xVal > deadZoneLeft) {
-			return CONTROLLER_BUTTON_LAXIS_RIGHT;
-		}
-
-
-		// Y axis motion
-		yVal = SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_RIGHTY);
-		// Below of dead zone
-		if (yVal < -deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_UP;
-		}
-		// Above of dead zone
-		else if (yVal > deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_DOWN;
-		}
-
-		// X axis motion
-		xVal = SDL_GameControllerGetAxis(sdlController.gGameController, SDL_CONTROLLER_AXIS_RIGHTX);
-		// Left of dead zone
-		if (xVal < -deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_LEFT;
-		}
-		// Right of dead zone
-		else if (xVal > deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_RIGHT;
+	for (i = CONTROLLER_BUTTON_LAXIS_UP; i <= CONTROLLER_BUTTON_RAXIS_RIGHT; ++i) {
+		if (down[i]) {
+			return i;
 		}
 	}
-
 	return CONTROLLER_BUTTON_INVALID;
 }
 
@@ -814,102 +809,11 @@ char buttonNames[][16] = {
 
 char *SDL_GameControllerGetNameButton(int id) {
 
-	if (id != CONTROLLER_BUTTON_INVALID) {
+	if (id > CONTROLLER_BUTTON_INVALID && id < CONTROLLER_BUTTON_MAX) {	// (from the config file)
 		return buttonNames[id];
 	}
 
 	return "";
-}
-
-int SDL_JoystickGetButtonID(void)
-{
-	int numAxes, deadZoneLeft, deadZoneRight;
-
-	deadZoneLeft = (sdlController.deadZoneLeft * 32768) / 100;
-	deadZoneRight = (sdlController.deadZoneRight * 32768) / 100;
-
-	if (SDL_JoystickGetButton(sdlController.gJoystick, 0)) {
-		return CONTROLLER_BUTTON_A;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 1)) {
-		return CONTROLLER_BUTTON_B;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 2)) {
-		return CONTROLLER_BUTTON_X;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 3)) {
-		return CONTROLLER_BUTTON_Y;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 4)) {
-		return SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 5)) {
-		return SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 6)) {
-		return CONTROLLER_BUTTON_BACK;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 7)) {
-		return CONTROLLER_BUTTON_START;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 8)) {
-		return SDL_CONTROLLER_BUTTON_LEFTSTICK;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 9)) {
-		return SDL_CONTROLLER_BUTTON_RIGHTSTICK;
-	}
-	else if (SDL_JoystickGetButton(sdlController.gJoystick, 10)) {
-		return SDL_CONTROLLER_BUTTON_GUIDE;
-	}
-	else {
-		numAxes = SDL_JoystickNumAxes(sdlController.gJoystick);
-
-		// Y axis motion
-		int16_t yVal = SDL_JoystickGetAxis(sdlController.gJoystick, 1);
-		// Below of dead zone
-		if (yVal < -deadZoneLeft) {
-            return CONTROLLER_BUTTON_DPAD_UP;
-		}
-		// Above of dead zone
-		else if (yVal > deadZoneLeft) {
-            return CONTROLLER_BUTTON_DPAD_DOWN;
-		}
-
-		// X axis motion
-		int16_t xVal = SDL_JoystickGetAxis(sdlController.gJoystick, 0);
-		// Left of dead zone
-		if (xVal < -deadZoneLeft) {
-            return CONTROLLER_BUTTON_DPAD_LEFT;
-		}
-		// Right of dead zone
-		else if (xVal > deadZoneLeft) {
-            return CONTROLLER_BUTTON_DPAD_RIGHT;
-		}
-
-		// Y axis motion
-		yVal = SDL_JoystickGetAxis(sdlController.gJoystick, 2);
-		// Below of dead zone
-		if (yVal < -deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_UP;
-		}
-		// Above of dead zone
-		else if (yVal > deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_DOWN;
-		}
-
-		// X axis motion
-		xVal = SDL_JoystickGetAxis(sdlController.gJoystick, 3);
-		// Left of dead zone
-		if (xVal < -deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_LEFT;
-		}
-		// Right of dead zone
-		else if (xVal > deadZoneRight) {
-			return CONTROLLER_BUTTON_RAXIS_RIGHT;
-		}
-	}
-	
-	return CONTROLLER_BUTTON_INVALID;
 }
 
 char mouseButtonNames[][20] = {

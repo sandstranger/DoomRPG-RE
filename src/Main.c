@@ -113,7 +113,7 @@ int main(int argc, char* args[])
                 case SDL_CONTROLLERDEVICEADDED:
                     case SDL_JOYDEVICEREMOVED:
                 case SDL_CONTROLLERDEVICEREMOVED:  {
-                    RescanAndOpenFirstConnectedDevice();
+                    SDL_RescanGamepads();
                     break;
                 }
 

@@ -319,12 +319,7 @@ int DoomRPG_getEventKey(int mouse_Button, const Uint8* state) {
 
 	// GameController/Joystick
 	{
-		if (sdlController.gGameController) {
-			buttomID = SDL_GameControllerGetButtonID();
-		}
-		else {
-			buttomID = SDL_JoystickGetButtonID();
-		}
+		buttomID = SDL_GamepadGetButtonID();
 
         if (buttomID != -1) {
 			for (i = 0; i < (sizeof(keyMapping) / sizeof(keyMapping_t)); ++i) {
@@ -463,22 +458,7 @@ void DoomRPG_setBind(DoomRPG_t* doomrpg, int mouse_Button, const Uint8* state) {
 
 	// GameController/Joystick
 	{
-		for (i = 0; i < SDL_NumJoysticks(); ++i) {
-			if (SDL_IsGameController(i))
-			{
-				buttomID = SDL_GameControllerGetButtonID();
-				if (buttomID != -1) {
-					break;
-				}
-			}
-			else
-			{
-				buttomID = SDL_JoystickGetButtonID();
-				if (buttomID != -1) {
-					break;
-				}
-			}
-		}
+		buttomID = SDL_GamepadGetButtonID();	// (was left unset with no gamepad: any number got bound)
 
 		if (buttomID != -1) {
 			keyMapId = doomrpg->menuSystem->items[doomrpg->menuSystem->selectedIndex].action;

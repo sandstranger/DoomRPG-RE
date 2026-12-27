@@ -201,21 +201,22 @@ void MenuSystem_moveDir(MenuSystem_t* menuSystem, int i)
 	}
 	else
 	{
+		// The next item that can be selected, around the ends of the list; in a list with none the search went on past the items
+		int left = menuSystem->numItems;
+		boolean unselectable;
 		do {
 			menuSystem->selectedIndex += i;
-			if (menuSystem->selectedIndex >= menuSystem->numItems || menuSystem->selectedIndex < 0) {
-				if (menuSystem->selectedIndex < 0) {
-					menuSystem->selectedIndex = menuSystem->numItems - 1;
-				}
-				else {
-					menuSystem->selectedIndex = 0;
-				}
-				while (menuSystem->items[menuSystem->selectedIndex].textField[0] == '\0' || (menuSystem->items[menuSystem->selectedIndex].flags & 0x1) != 0x0) {
-					menuSystem->selectedIndex += i;
-				}
-				break;
+			if (menuSystem->selectedIndex < 0 && menuSystem->numItems > 0) {
+				menuSystem->selectedIndex = menuSystem->numItems - 1;
 			}
-		} while (menuSystem->items[menuSystem->selectedIndex].textField[0] == '\0' || (menuSystem->items[menuSystem->selectedIndex].flags & 0x1) != 0x0);
+			else if (menuSystem->selectedIndex < 0 || menuSystem->selectedIndex >= menuSystem->numItems) {
+				menuSystem->selectedIndex = 0;
+			}
+			unselectable = menuSystem->items[menuSystem->selectedIndex].textField[0] == '\0' || (menuSystem->items[menuSystem->selectedIndex].flags & 0x1) != 0x0;
+		} while (unselectable && --left > 0);
+		if (unselectable) {
+			menuSystem->selectedIndex = 0;
+		}
 
 
 		if (menuSystem->maxItems != 0 && i < 0) {

@@ -38,18 +38,24 @@ void SDL_InitAudio(void);
 void SDL_CloseAudio(void);
 // The music players the mixer's music hook asks whether they play; NULL, 0 before they are deleted
 void SDL_SetMusicPlayers(fluid_player_t* const* players, int count);
-void CloseController();
-void OpenController(int deviceId);
-void RescanAndOpenFirstConnectedDevice();
+void SDL_RescanGamepads(void);
+void SDL_CloseGamepads(void);
+boolean SDL_HasGamepad(void);
+void SDL_RumbleGamepads(int ms);
 //-----
+#define MAX_PADS 8
+
+typedef struct SDLPad_s
+{
+	SDL_GameController* controller;	// NULL: a raw joystick
+	SDL_Joystick* joystick;	// the controller's own, or the raw one; NULL: a free place
+	SDL_Haptic* haptic;
+	SDL_JoystickID id;
+} SDLPad_t;
+
 typedef struct SDLController_s
 {
-	//Game controller handler with force feedback
-	SDL_GameController* gGameController;
-
-	//Joystick handler with haptic
-	SDL_Joystick* gJoystick;
-	SDL_Haptic* gJoyHaptic;
+	SDLPad_t pads[MAX_PADS];
 	int deadZoneLeft;
 	int deadZoneRight;
 } SDLController_t;
@@ -69,13 +75,9 @@ extern int GetDefaultScreenResolutionIndex();
 extern SDLVidModes_t sdlVideoModes[14];
 #endif
 
-//Analog joystick dead zone
-#define JOYSTICK_DEAD_ZONE 8000
-int SDL_GameControllerGetButtonID(void);
+int SDL_GamepadGetButtonID(void);
 char* SDL_GameControllerGetNameButton(int id);
 
 char* SDL_MouseGetNameButton(int id);
-
-int SDL_JoystickGetButtonID(void);
 
 #endif

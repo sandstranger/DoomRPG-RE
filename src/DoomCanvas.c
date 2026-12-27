@@ -567,7 +567,7 @@ void DoomCanvas_dialogState(DoomCanvas_t* doomCanvas)
 				doomCanvas->strPassCode[strLen] = '_';
 			}
 			else {
-				doomCanvas->strPassCode[strLen] = sdlController.gGameController ? doomCanvas->passInput : ' ';
+				doomCanvas->strPassCode[strLen] = SDL_HasGamepad() ? doomCanvas->passInput : ' ';
 			}
 		}
 	}
@@ -2407,7 +2407,7 @@ void DoomCanvas_handlePasswordEvents(DoomCanvas_t* doomCanvas, int i)
 				z = true;
 			}
 		}
-		else if (sdlController.gGameController && (key == TURNRIGHT || key == SELECT)) {
+		else if (SDL_HasGamepad() && (key == TURNRIGHT || key == SELECT)) {
 			doomCanvas->passCode[len1] = doomCanvas->passInput;
 			doomCanvas->passCode[len1 + 1] = '\0';
 			doomCanvas->passInput = '0';
@@ -2417,13 +2417,13 @@ void DoomCanvas_handlePasswordEvents(DoomCanvas_t* doomCanvas, int i)
 				z = true;
 			}
 		}
-		else if (sdlController.gGameController && key == MOVEFORWARD) {
+		else if (SDL_HasGamepad() && key == MOVEFORWARD) {
 			doomCanvas->passInput++;
 			if (doomCanvas->passInput > '9') {
 				doomCanvas->passInput = '0';
 			}
 		}
-		else if (sdlController.gGameController && key == MOVEBACK) {
+		else if (SDL_HasGamepad() && key == MOVEBACK) {
 			doomCanvas->passInput--;
 			if (doomCanvas->passInput < '0') {
 				doomCanvas->passInput = '9';
@@ -3879,16 +3879,7 @@ void DoomCanvas_vibrate(DoomCanvas_t* doomCanvas, int i)
 		i = 500;
 	}
 
-	// Use game controller
-	if (sdlController.gGameController) {
-		SDL_GameControllerRumble(sdlController.gGameController, 0, 0, 1); // Stop
-		SDL_GameControllerRumble(sdlController.gGameController, 0xFFFF, 0xFFFF, i);
-	}
-	//Use haptics
-	else if (sdlController.gJoyHaptic) {
-		SDL_HapticRumbleStop(sdlController.gJoyHaptic);
-		SDL_HapticRumblePlay(sdlController.gJoyHaptic, 1.0, i);
-	}
+	SDL_RumbleGamepads(i);
 }
 
 void DoomCanvas_startup(DoomCanvas_t* doomCanvas)
