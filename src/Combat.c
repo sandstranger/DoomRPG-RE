@@ -278,6 +278,23 @@ int Combat_getMonsterWeaponInfo(Combat_t* combat, int indx, int field)
 	return monsterWpInfo[(indx * 2) + field];
 }
 
+// Where a target stands: doors and walls to break are lines of the map, and their number was taken for a sprite's
+static void Combat_targetPos(Combat_t* combat, Entity_t* target, int* x, int* y)
+{
+	const int index = (target->info & 0xFFFF) - 1;
+
+	if (target->info & 0x200000) {
+		const Line_t* line = &combat->doomRpg->render->lines[index];
+		*x = (line->vert1.x + line->vert2.x) / 2;
+		*y = (line->vert1.y + line->vert2.y) / 2;
+	}
+	else {
+		const Sprite_t* sprite = &combat->doomRpg->render->mapSprites[index];
+		*x = sprite->x;
+		*y = sprite->y;
+	}
+}
+
 void Combat_launchProjectile(Combat_t* combat)
 {
 	GameSpriteMissile_t* gSprMissile;
@@ -328,17 +345,18 @@ void Combat_launchProjectile(Combat_t* combat)
 			return;
 	}
 
+	if (combat->numActiveMissiles >= (int)SDL_arraysize(combat->activeMissiles)) {
+		combat->exploded = true;
+		return;
+	}
+
 	combat->missileAnim = missileAnim;
 
 	if (combat->curAttacker == NULL) {
-		sprite = &doomRpg->render->mapSprites[(combat->curTarget->info & 0xFFFF) - 1];
-		missileX = sprite->x;
-		missileY = sprite->y;
+		Combat_targetPos(combat, combat->curTarget, &missileX, &missileY);
 	}
 	else if (combat->curAttacker->monster->target) {
-		sprite = &doomRpg->render->mapSprites[(combat->curAttacker->monster->target->info & 0xFFFF) - 1];
-		missileX = sprite->x;
-		missileY = sprite->y;
+		Combat_targetPos(combat, combat->curAttacker->monster->target, &missileX, &missileY);
 	}
 	else {
 		missileX = doomCanvas->viewX;

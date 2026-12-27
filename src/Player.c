@@ -215,7 +215,7 @@ void Player_nextLevel(Player_t* player)
 	}
 	if (nextInt6 != 0) {
 		CombatEntity_setAccuracy(ce, CombatEntity_getAccuracy(ce) + nextInt6);
-		SDL_snprintf(msg, sizeof(msg), "Accuracy: +%d|", nextInt5);
+		SDL_snprintf(msg, sizeof(msg), "Accuracy: +%d|", nextInt6);
 		strncat(text, msg, sizeof(text) - strlen(text) - 1);
 	}
 

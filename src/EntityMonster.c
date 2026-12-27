@@ -44,6 +44,9 @@ int EntityMonster_getSoundRnd(EntityMonster_t* entityMonster, int field)
 {
     int i, indx;
 
+    if (entityMonster == NULL) {
+        return 0;
+    }
     indx = (entityMonster->ce.mType * 12) + field;
     i = 0;
     do
@@ -63,7 +66,7 @@ int EntityMonster_getSoundRnd(EntityMonster_t* entityMonster, int field)
 
 int EntityMonster_getSoundID(EntityMonster_t* entityMonster, int field)
 {
-    return monsterSounds[(entityMonster->ce.mType * 12) + field];
+    return entityMonster ? monsterSounds[(entityMonster->ce.mType * 12) + field] : 0;
 }
 
 void EntityMonster_reset(EntityMonster_t* entityMonster)

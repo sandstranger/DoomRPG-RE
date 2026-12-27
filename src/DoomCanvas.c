@@ -3090,6 +3090,9 @@ void DoomCanvas_menuState(DoomCanvas_t* doomCanvas)
 
 void DoomCanvas_handleEpilogueInput(DoomCanvas_t* doomCanvas)
 {
+	if (doomCanvas->epilogueTextPage > 1) { // (the end of it is drawn next: keys that came together went past the pages)
+		return;
+	}
 	if (!doomCanvas->showTextDone) {
 		doomCanvas->showTextDone = true;
 	}

@@ -505,6 +505,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 
 		case MENU_GOTO_JUNCTION: {
 			menuSystem->type = 6;
+			menuSystem->oldMenu = -1; // (after the credits: back went into the game, whose map is gone)
 			MenuItem_Set2(&menuSystem->items[menuSystem->numItems++], "Go To Junction", NULL, 2, 0);
 			MenuItem_Set2(&menuSystem->items[menuSystem->numItems++], "Main Menu     ", NULL, 2, 1);
 			break;

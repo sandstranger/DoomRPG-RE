@@ -275,6 +275,9 @@ void Game_gsprite_clear(Game_t* game)
 	}
 	game->activeSprites = 0;
 	game->f684l = 0;
+	if (game->doomRpg->combat) {
+		game->doomRpg->combat->numActiveMissiles = 0; // (their sprites are gone)
+	}
 }
 
 void Game_gsprite_update(Game_t* game)
@@ -677,7 +680,12 @@ int Game_findEntity(Game_t* game, Entity_t* entity)
 void Game_linkEntity(Game_t* game, Entity_t* entity, int x, int y)
 {
 	Entity_t* entDb;
-	int linkIndex = (y * 32) + x;
+	int linkIndex;
+
+	// (whatever is pushed over the edge of the map stays on its last tile: its slot was outside of entityDb)
+	x = x < 0 ? 0 : x > 31 ? 31 : x;
+	y = y < 0 ? 0 : y > 31 ? 31 : y;
+	linkIndex = (y * 32) + x;
 
 	entDb = game->entityDb[linkIndex];
 	entity->nextOnTile = entDb;

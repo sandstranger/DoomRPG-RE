@@ -1810,6 +1810,9 @@ boolean Render_cullBoundingBox(Render_t* render, Node_t* node)
 			//printf("x1 %d\n", x1);
 			//printf("x2 %d\n", x2);
 
+			// (the clipping rounds: a column beside the screen was read, before the array)
+			x1 = x1 < 0 ? 0 : x1;
+			x2 = x2 > render->screenWidth ? render->screenWidth : x2;
 			for (i = x1; i < x2; ++i) {
 				if (render->columnScale[i] == COLUMN_SCALE_INIT) {
 					return false;
@@ -2009,7 +2012,8 @@ void Render_occludeClippedLine(Render_t* render, Line_t* line)
 		//printf("x1 %d\n", x1);
 		//printf("x2 %d\n", x2);
 
-
+		x1 = x1 < 0 ? 0 : x1; // (see Render_cullBoundingBox)
+		x2 = x2 > render->screenWidth ? render->screenWidth : x2;
 		for (i = x1; i < x2; ++i) {
 			render->columnScale[i] = COLUMN_SCALE_OCCLUDED;
 		}
@@ -2075,6 +2079,10 @@ void Render_drawWallSpans(Render_t* render, Line_t* line)
 	if (render->screenRight < i6) {
 		i6 = render->screenRight;
 	}
+
+	// (inside of columnScale as well: the clipping rounds, and a shaken screen begins before its first column)
+	i5 = i5 < 0 ? 0 : i5;
+	i6 = i6 > render->screenWidth ? render->screenWidth : i6;
 
 #if FIXED_VERSION == 1
 	int j = ((i5 << 16) - line->vert1.x);
@@ -2408,6 +2416,10 @@ void Render_drawSpriteSpan(Render_t* render, Line_t* line)
 	if (render->screenRight < i6) {
 		i6 = render->screenRight;
 	}
+
+	// (inside of columnScale as well: the clipping rounds, and a shaken screen begins before its first column)
+	i5 = i5 < 0 ? 0 : i5;
+	i6 = i6 > render->screenWidth ? render->screenWidth : i6;
 
 #if FIXED_VERSION == 1
 	int j = ((i5 << 16) - line->vert1.x);
