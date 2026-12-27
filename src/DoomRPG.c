@@ -1183,13 +1183,77 @@ void DoomRPG_notifyDestroyed(DoomRPG_t* doomrpg)
 }
 
 
+static boolean saveFailed;	// a write of the save that is open
+
+// Where SDL_RWFromFile has the file of a plain name: on Android in the app's own folder, not in the current one. remove() looked
+// in the current one, and an erased save was still there
+static void File_savePath(char* path, size_t size, const char* name, const char* suffix)
+{
+#ifdef ANDROID
+	const char* folder = SDL_AndroidGetInternalStoragePath();
+	if (folder) {
+		SDL_snprintf(path, size, "%s/%s%s", folder, name, suffix);
+		return;
+	}
+#endif
+	SDL_snprintf(path, size, "%s%s", name, suffix);
+}
+
+// A save is written beside the old one and takes its place when it is whole: a game that was closed in the middle of saving left
+// a file cut short, and the old one was gone
+SDL_RWops* File_openSave(const char* name)
+{
+	char path[1024];
+
+	saveFailed = false;
+	File_savePath(path, sizeof(path), name, ".tmp");
+	return SDL_RWFromFile(path, "wb");
+}
+
+void File_closeSave(SDL_RWops* rw, const char* name)
+{
+	char path[1024], newPath[1024];
+
+	if (!rw) {
+		return;
+	}
+	File_savePath(path, sizeof(path), name, "");
+	File_savePath(newPath, sizeof(newPath), name, ".tmp");
+	if (SDL_RWclose(rw) != 0 || saveFailed) {	// (no space: the old one stays)
+		printf("File_closeSave: %s was not saved\n", name);
+		remove(newPath);
+		return;
+	}
+#ifdef _WIN32
+	remove(path);	// (there rename does not replace)
+#endif
+	if (rename(newPath, path) != 0) {
+		printf("File_closeSave: %s was not replaced\n", name);
+	}
+}
+
+void File_removeSave(const char* name)
+{
+	char path[1024];
+
+	File_savePath(path, sizeof(path), name, "");
+	remove(path);
+}
+
+void File_writeBytes(SDL_RWops* rw, const void* data, int size)
+{
+	if (rw && size > 0) {
+		saveFailed |= SDL_RWwrite(rw, data, size, 1) != 1;
+	}
+}
+
 void File_writeBoolean(SDL_RWops* rw, int i)
 {
 	char boolData;
 
 	boolData = (i != 0) ? true : false;
 	if (rw) {
-		SDL_RWwrite(rw, &boolData, sizeof(byte), 1);
+		saveFailed |= SDL_RWwrite(rw, &boolData, sizeof(byte), 1) != 1;
 	}
 }
 
@@ -1198,7 +1262,7 @@ void File_writeByte(SDL_RWops* rw, int i)
 	char bData;
 	bData = i;
 	if (rw) {
-		SDL_RWwrite(rw, &bData, sizeof(byte), 1);
+		saveFailed |= SDL_RWwrite(rw, &bData, sizeof(byte), 1) != 1;
 	}
 }
 
@@ -1207,7 +1271,7 @@ void File_writeShort(SDL_RWops* rw, int i)
 	short sData;
 	sData = SDL_SwapLE16(i);
 	if (rw) {
-		SDL_RWwrite(rw, &sData, sizeof(short), 1);
+		saveFailed |= SDL_RWwrite(rw, &sData, sizeof(short), 1) != 1;
 	}
 }
 
@@ -1216,7 +1280,7 @@ void File_writeInt(SDL_RWops* rw, int i)
 	int iData;
 	iData = SDL_SwapLE32(i);
 	if (rw) {
-		SDL_RWwrite(rw, &iData, sizeof(int), 1);
+		saveFailed |= SDL_RWwrite(rw, &iData, sizeof(int), 1) != 1;
 	}
 }
 
@@ -1225,7 +1289,7 @@ void File_writeLong(SDL_RWops* rw, int i)
 	int lData;
 	lData = SDL_SwapLE32(i);
 	if (rw) {
-		SDL_RWwrite(rw, &lData, sizeof(int), 1);
+		saveFailed |= SDL_RWwrite(rw, &lData, sizeof(int), 1) != 1;
 	}
 }
 
@@ -1249,9 +1313,9 @@ int File_readByte(SDL_RWops* rw)
     if (rw) {
         read = SDL_RWread(rw, &bData, sizeof(uint8_t), 1);
 
-        if (read != 1) {
-            DoomRPG_Error("File_readByte: failed to read byte at pos %d", (int)SDL_RWtell(rw));
-            return -1;
+        if (read != 1) {	// (a file cut short: zeroes past its end, as the other reads give. It quit the game, at every start if it was the config)
+            printf("File_readByte: failed to read byte at pos %d\n", (int)SDL_RWtell(rw));
+            return 0;
         }
 
         if (bData == 0xFF) {
@@ -1268,9 +1332,9 @@ int File_readByte(SDL_RWops* rw)
 
 uint16_t File_readShort(SDL_RWops* rw)
 {
-    uint8_t bytes[2];
-    if (SDL_RWread(rw, bytes, 1, 2) != 2) {
-        DoomRPG_Error("File_readShort: failed to read 2 bytes");
+    uint8_t bytes[2] = { 0 };
+    if (!rw || SDL_RWread(rw, bytes, 1, 2) != 2) {
+        printf("File_readShort: failed to read 2 bytes\n");
     }
     return (uint16_t)(bytes[0] | (bytes[1] << 8));
 }
@@ -1306,9 +1370,9 @@ void File_readString(SDL_RWops* rw, char* dst, int dstSize, int len)
 
 uint32_t File_readLong(SDL_RWops* rw)
 {
-    uint8_t bytes[4];
-    if (SDL_RWread(rw, bytes, 1, 4) != 4) {
-        DoomRPG_Error("File_readLong: failed to read 4 bytes");
+    uint8_t bytes[4] = { 0 };
+    if (!rw || SDL_RWread(rw, bytes, 1, 4) != 4) {
+        printf("File_readLong: failed to read 4 bytes\n");
     }
     return (uint32_t)(bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24));
 }

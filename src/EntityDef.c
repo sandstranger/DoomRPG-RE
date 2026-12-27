@@ -81,7 +81,8 @@ int EntityDef_startup(EntityDefManager_t* entityDef)
 		list->eType = DoomRPG_byteAtNext(fData, &dataPos);
 		list->eSubType = DoomRPG_byteAtNext(fData, &dataPos);
 		list->parm = DoomRPG_intAtNext(fData, &dataPos);
-		strncpy(list->name, fData + dataPos, sizeof(list->name));
+		SDL_memcpy(list->name, fData + dataPos, sizeof(list->name));
+		list->name[sizeof(list->name) - 1] = '\0';
 		dataPos += sizeof(list->name);
 	}
 

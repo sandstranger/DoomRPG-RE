@@ -82,6 +82,9 @@ char* MenuSystem_buildDivider(MenuSystem_t* menuSystem, char* str)
 
 	menuSystem->stringBuffer[0] = '\0';
 	len = SDL_strlen(str);
+	if (len > (int)sizeof(menuSystem->stringBuffer) - 4) {
+		len = (int)sizeof(menuSystem->stringBuffer) - 4;
+	}
 
 	cnt = (15 - (len + 2)) / 2;
 	idnx = 0;
@@ -91,7 +94,8 @@ char* MenuSystem_buildDivider(MenuSystem_t* menuSystem, char* str)
 	}
 	menuSystem->stringBuffer[idnx] = ' ';
 
-	strncpy(&menuSystem->stringBuffer[idnx+1], str, 32);
+	// (all of 32 bytes were written from here on, past the buffer's end into the fields behind it)
+	SDL_strlcpy(&menuSystem->stringBuffer[idnx + 1], str, sizeof(menuSystem->stringBuffer) - (idnx + 1));
 
 	idnx = idnx + 1 + len;
 	menuSystem->stringBuffer[idnx] = ' ';

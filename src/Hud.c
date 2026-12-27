@@ -64,7 +64,7 @@ void Hud_addMessageForce(Hud_t* hud, char* str, boolean force)
             if (hud->msgCount == MAX_MESSAGES) {
                 Hud_shiftMsgs(hud);
             }
-            strncpy(hud->messages[hud->msgCount], str, MS_PER_CHAR);
+            SDL_strlcpy(hud->messages[hud->msgCount], str, MS_PER_CHAR);
             hud->msgCount++;
 
             if (hud->msgCount == 1) {
@@ -234,16 +234,16 @@ void Hud_drawBottomBar(Hud_t* hud)
     // draw orientation text
     switch (doomCanvas->destAngle & 255) {
     case 0:
-        strncpy(dir, "E", sizeof(dir));
+        SDL_strlcpy(dir, "E", sizeof(dir));
         break;
     case 128:
-        strncpy(dir, "W", sizeof(dir));
+        SDL_strlcpy(dir, "W", sizeof(dir));
         break;
     case 192:
-        strncpy(dir, "S", sizeof(dir));
+        SDL_strlcpy(dir, "S", sizeof(dir));
         break;
     default:
-        strncpy(dir, "N", sizeof(dir));
+        SDL_strlcpy(dir, "N", sizeof(dir));
         break;
     }
 
@@ -424,7 +424,7 @@ void Hud_shiftMsgs(Hud_t* hud)
     int i;
 
     for (i = 0; i < (hud->msgCount - 1); i++) {
-        strncpy(hud->messages[i], hud->messages[i + 1], MS_PER_CHAR);
+        SDL_strlcpy(hud->messages[i], hud->messages[i + 1], MS_PER_CHAR);
     }
 
     hud->msgCount--;

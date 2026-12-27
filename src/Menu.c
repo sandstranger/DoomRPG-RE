@@ -61,7 +61,9 @@ void Menu_LoadHelpResource(Menu_t* menu)
 				if (j >= 18) { j = 17; } // Previene desbordaminetos de memoria
 				textLine[j] = '\0';
 				MenuItem_Set(&menu->doomRpg->menuSystem->items[menu->doomRpg->menuSystem->numItems], textLine, 0, 0);
-				menu->doomRpg->menuSystem->numItems++;
+				if (menu->doomRpg->menuSystem->numItems < MAX_MENUITEMS - 1) {
+					menu->doomRpg->menuSystem->numItems++;
+				}
 				break;
 			}
 
@@ -75,7 +77,9 @@ void Menu_LoadHelpResource(Menu_t* menu)
 				textLine[j] = c;
 			}
 
-			j++;
+			if (j < (int)sizeof(textLine) - 1) {
+				j++;
+			}
 		}
 	}
 
@@ -407,7 +411,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_MAIN_OPTIONS:
 		case MENU_INGAME_OPTIONS: {
 			if (i == MENU_INGAME_OPTIONS) {
-				strncpy(menu->doomRpg->hud->logMessage, "Options", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Options", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->type = 1; // MENUTYPE_LIST
 				menuSystem->oldMenu = MENU_INGAME;
 			}
@@ -516,7 +520,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_NOTEBOOK: {
-			strncpy(menu->doomRpg->hud->logMessage, "Notebook", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Notebook", MS_PER_CHAR);
 			menuSystem->type = 5;
 			menuSystem->imgBG = (Image_t*)0x0;
 			menuSystem->oldMenu = MENU_ITEMS;
@@ -525,7 +529,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_HELP_ABOUT: {
-			strncpy(menu->doomRpg->hud->logMessage, "Help", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Help", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_INGAME;
 			menuSystem->selectedIndex = 1;
 			menuSystem->scrollIndex = 0;
@@ -535,7 +539,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME: {
-			strncpy(menu->doomRpg->hud->logMessage, "Game Menu", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Game Menu", MS_PER_CHAR);
 			menuSystem->selectedIndex = 1;
 			menuSystem->type = 1;
 			menuSystem->oldMenu = MENU_NONE;
@@ -553,7 +557,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_STATUS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Status", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Status", MS_PER_CHAR);
 			MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "Back", 0, 0);
 			Menu_fillStatus(menu, menu->doomRpg->render->loadMapID != 2, 1, 1);
 			menuSystem->type = 1;
@@ -562,7 +566,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_EXIT: {
-			strncpy(menu->doomRpg->hud->logMessage, "Confirm Quit", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Confirm Quit", MS_PER_CHAR);
 			menuSystem->type = 6;
 
 			if (menuSystem->oldMenu == MENU_INGAME) {
@@ -579,7 +583,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_ITEMS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Inventory", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Inventory", MS_PER_CHAR);
 			MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "Back", 0, 0);
 
 			wpn = menu->doomRpg->player->weapons != 0;
@@ -679,7 +683,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 			}
 
 			if (itemUse) {
-				strncpy(menu->doomRpg->hud->logMessage, "Confirm item use", MS_PER_CHAR);
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Confirm item use", MS_PER_CHAR);
 				SDL_snprintf(text, sizeof(text), "Use %s?", ent->name);
 				Menu_setYesNo(menu, text);
 				menuSystem->type = 6;
@@ -687,7 +691,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 				menuSystem->selectedIndex = 2;
 			}
 			else {
-				strncpy(menu->doomRpg->hud->logMessage, "Unable to use", MS_PER_CHAR);
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Unable to use", MS_PER_CHAR);
 
 				if (ent->eSubType == 25 || ent->eSubType == 26) {
 					MenuItem_Set2(&menuSystem->items[menuSystem->numItems++], "Health full.", NULL, 3, 0);
@@ -710,7 +714,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_DEAD: {
-			strncpy(menu->doomRpg->hud->logMessage, "You died!", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "You died!", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_INGAME_DEAD;
 			menuSystem->type = 6;
 
@@ -726,7 +730,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_CONFIRM_LOAD: {
-			strncpy(menu->doomRpg->hud->logMessage, "Confirm load", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Confirm load", MS_PER_CHAR);
 			menuSystem->type = 27;
 			menuSystem->type = 6;
 
@@ -742,7 +746,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEBUG: {
-			strncpy(menu->doomRpg->hud->logMessage, "Debug", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Debug", MS_PER_CHAR);
 			menuSystem->type = 1;
 
 			if ((menu->doomRpg->render->mapSprites == NULL) || (menu->doomRpg->doomCanvas->unloadMedia)) {
@@ -761,7 +765,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEVELOPER_VARS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Vars", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Vars", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_DEVELOPER;
 			menuSystem->type = 1;
 
@@ -782,7 +786,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEBUG_MAPS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Maps", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Maps", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_DEBUG;
 			menuSystem->type = 1;
 
@@ -804,7 +808,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEBUG_CHEATS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Cheats", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Cheats", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_DEBUG;
 			menuSystem->type = 1;
 
@@ -820,7 +824,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEBUG_STATS: {
-			strncpy(menu->doomRpg->hud->logMessage, "Statistics", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Statistics", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_DEBUG;
 			menuSystem->type = 1;
 			SDL_snprintf(text, sizeof(text), "%d %d", menuSystem->doomRpg->doomCanvas->viewX >> 6, menuSystem->doomRpg->doomCanvas->viewY >> 6);
@@ -864,7 +868,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_STORE_CONFIRM: {
-			strncpy(menu->doomRpg->hud->logMessage, "Item Vendor", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Item Vendor", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_NONE;
 			menuSystem->type = 6;
 
@@ -928,7 +932,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 			}
 
 			if (num > menu->doomRpg->player->credits) {
-				strncpy(menu->doomRpg->hud->logMessage, "Not enough credits", MS_PER_CHAR);
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Not enough credits", MS_PER_CHAR);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "You do not have", 3, 0);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "enough credits!", 3, 0);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], NULL, 0, 0);
@@ -937,7 +941,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 				menuSystem->type = 6;
 			}
 			else if (b2 == 99) {
-				strncpy(menu->doomRpg->hud->logMessage, "Cannot purchase", MS_PER_CHAR);
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Cannot purchase", MS_PER_CHAR);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "You have too ", 3, 0);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], "many already!", 3, 0);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], NULL, 0, 0);
@@ -946,7 +950,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 				menuSystem->type = 6;
 			}
 			else {
-				strncpy(menu->doomRpg->hud->logMessage, "Confirm Purchase", MS_PER_CHAR);
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Confirm Purchase", MS_PER_CHAR);
 				SDL_snprintf(text, sizeof(text), "Buy %s?", menuSystem->items[menu->f708b].textField);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], text, 3, 0);
 				MenuItem_Set(&menuSystem->items[menuSystem->numItems++], NULL, 0, 0);
@@ -960,7 +964,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_DEVELOPER: {
-			strncpy(menu->doomRpg->hud->logMessage, "Developer", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Developer", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_DEBUG;
 			menuSystem->type = 1;
 
@@ -978,7 +982,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		}
 
 		case MENU_INGAME_LOAD: {
-			strncpy(menu->doomRpg->hud->logMessage, "Confirm Load", MS_PER_CHAR);
+			SDL_strlcpy(menu->doomRpg->hud->logMessage, "Confirm Load", MS_PER_CHAR);
 			menuSystem->oldMenu = MENU_INGAME;
 			menuSystem->selectedIndex = 2;
 			menuSystem->scrollIndex = 0;
@@ -1001,7 +1005,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_VIDEO:
 		case MENU_INGAME_VIDEO: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Video Options", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Video Options", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_OPTIONS;
 				menuSystem->type = 1;
 			}
@@ -1031,7 +1035,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_INPUT:
 		case MENU_INGAME_INPUT: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Input Options", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Input Options", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_OPTIONS;
 				menuSystem->type = 1;
 			}
@@ -1051,7 +1055,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_SOUND:
 		case MENU_INGAME_SOUND: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Sound Options", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Sound Options", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_OPTIONS;
 				menuSystem->type = 1;
 			}
@@ -1086,7 +1090,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_BINDINGS:
 		case MENU_INGAME_BINDINGS: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Bindings", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Bindings", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_INPUT;
 				menuSystem->type = 1;
 			}
@@ -1150,7 +1154,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_MOUSE:
 		case MENU_INGAME_MOUSE: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Mouse", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Mouse", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_INPUT;
 				menuSystem->type = 1;
 			}
@@ -1176,7 +1180,7 @@ void Menu_initMenu(Menu_t* menu, int i)
 		case MENU_CONTROLLER:
 		case MENU_INGAME_CONTROLLER: {
 			if (menuSystem->type == 1) {
-				strncpy(menu->doomRpg->hud->logMessage, "Controller", sizeof(menu->doomRpg->hud->logMessage));
+				SDL_strlcpy(menu->doomRpg->hud->logMessage, "Controller", sizeof(menu->doomRpg->hud->logMessage));
 				menuSystem->oldMenu = MENU_INGAME_INPUT;
 				menuSystem->type = 1;
 			}
@@ -1954,14 +1958,14 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 			}
 			else if (itemId == 1) { // New Full Screen Option
 				sdlVideo.fullScreen ^= true;
-				strncpy(menuSystem->items[itemId].textField2, sdlVideo.fullScreen ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, sdlVideo.fullScreen ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 
 				SDL_ShowCursor(sdlVideo.fullScreen ? SDL_DISABLE : SDL_ENABLE);
 				SDL_SetWindowFullscreen(sdlVideo.window, sdlVideo.fullScreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 			}
 			else if (itemId == 2) { // New vSync Option
 				sdlVideo.vSync ^= true;
-				strncpy(menuSystem->items[itemId].textField2, sdlVideo.vSync ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, sdlVideo.vSync ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 
 #ifndef ANDROID	// (Android: the swap interval stays 1, the app's frame pacing (Swappy) sets the rate)
 				SDL_SetHint(SDL_HINT_RENDER_VSYNC, sdlVideo.vSync ? "1" : "0");
@@ -1969,7 +1973,7 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 			}
 			else if (itemId == 3) { // New integer scaling Option
 				sdlVideo.integerScaling ^= true;
-				strncpy(menuSystem->items[itemId].textField2, sdlVideo.integerScaling ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, sdlVideo.integerScaling ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 
 				SDL_RenderSetIntegerScale(sdlVideo.renderer, sdlVideo.integerScaling);
 			}
@@ -1985,15 +1989,15 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
                 }
 #endif
 				SDL_snprintf(text, sizeof(text), "(%dx%d)", sdlVideoModes[sdlVideo.resolutionIndex].width, sdlVideoModes[sdlVideo.resolutionIndex].height);
-				strncpy(menuSystem->items[itemId].textField, text, sizeof(menuSystem->items[itemId].textField));
+				SDL_strlcpy(menuSystem->items[itemId].textField, text, sizeof(menuSystem->items[itemId].textField));
 			}
 			else if (itemId == 7) { // New display SoftKeys Option
 				sdlVideo.displaySoftKeys ^= true;
-				strncpy(menuSystem->items[itemId].textField2, sdlVideo.displaySoftKeys ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, sdlVideo.displaySoftKeys ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 			}
 			else if (itemId == 8) { // New display SoftKeys Option
 				menu->doomRpg->doomCanvas->renderFloorCeilingTextures ^= true;
-				strncpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->renderFloorCeilingTextures ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->renderFloorCeilingTextures ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 			}
 
 			Game_saveConfig(menu->doomRpg->game, 0);
@@ -2041,7 +2045,7 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 					else {
 						Sound_playSound(doomRpg->sound, 5040, SND_FLG_LOOP | SND_FLG_STOPSOUNDS | SND_FLG_ISMUSIC, 5);
 					}
-					strncpy(menuSystem->items[itemId].textField2, "on", sizeof(menuSystem->items[itemId].textField2));
+					SDL_strlcpy(menuSystem->items[itemId].textField2, "on", sizeof(menuSystem->items[itemId].textField2));
 
 					MenuItem_Set2(&menuSystem->items[itemId + 1], "Volume:", "", 0, 0);
 
@@ -2050,10 +2054,10 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 
 
 					MenuItem_Set2(&menuSystem->items[itemId + 2], "Priority:", "", 0, 0);
-					strncpy(menuSystem->items[itemId + 2].textField2, menu->doomRpg->doomCanvas->sndPriority ? "on" : "off", sizeof(menuSystem->items[itemId + 2].textField2));
+					SDL_strlcpy(menuSystem->items[itemId + 2].textField2, menu->doomRpg->doomCanvas->sndPriority ? "on" : "off", sizeof(menuSystem->items[itemId + 2].textField2));
 				}
 				else {
-					strncpy(menuSystem->items[itemId].textField2, "off", sizeof(menuSystem->items[itemId].textField2));
+					SDL_strlcpy(menuSystem->items[itemId].textField2, "off", sizeof(menuSystem->items[itemId].textField2));
 					Sound_stopSounds(doomRpg->sound);
 					Sound_freeSounds(doomRpg->sound);
 					MenuItem_Set(&menuSystem->items[itemId + 1], NULL, 0, 0);
@@ -2072,7 +2076,7 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 			}
 			else if (itemId == 3) {
 				menu->doomRpg->doomCanvas->sndPriority ^= true;
-				strncpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->sndPriority ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->sndPriority ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 			}
 
 			return menuSystem->menu;
@@ -2121,7 +2125,7 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 			}
 			else if (itemId == 2) { // Y Movement
 				menu->doomRpg->doomCanvas->mouseYMove ^= true;
-				strncpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->mouseYMove ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId].textField2, menu->doomRpg->doomCanvas->mouseYMove ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 			}
 			else if (itemId == 3) { // Reset Defaults
 				menu->doomRpg->doomCanvas->mouseSensitivity = 50;
@@ -2130,7 +2134,7 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 				SDL_snprintf(menuSystem->items[itemId-2].textField2,
 					sizeof(menuSystem->items[itemId-2].textField2), "%d%%", (menu->doomRpg->doomCanvas->mouseSensitivity * 100) / 100);
 
-				strncpy(menuSystem->items[itemId-1].textField2, menu->doomRpg->doomCanvas->mouseYMove ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
+				SDL_strlcpy(menuSystem->items[itemId-1].textField2, menu->doomRpg->doomCanvas->mouseYMove ? "on" : "off", sizeof(menuSystem->items[itemId].textField2));
 			}
 
 			return menuSystem->menu;
@@ -2150,10 +2154,10 @@ int Menu_select(Menu_t* menu, int menuId, int itemId)
 
 				if (doomCanvas->vibrateEnabled) {
 					DoomCanvas_startShake(doomCanvas, 0, 0, 500);
-					strncpy(menuSystem->items[itemId].textField2, "on", sizeof(menuSystem->items[itemId].textField2));
+					SDL_strlcpy(menuSystem->items[itemId].textField2, "on", sizeof(menuSystem->items[itemId].textField2));
 				}
 				else {
-					strncpy(menuSystem->items[itemId].textField2, "off", sizeof(menuSystem->items[itemId].textField2));
+					SDL_strlcpy(menuSystem->items[itemId].textField2, "off", sizeof(menuSystem->items[itemId].textField2));
 				}
 			}
 			else if (itemId == 2) { // Death Zone Left

@@ -1,4 +1,5 @@
 
+#include <stddef.h>
 #include <SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -391,7 +392,8 @@ boolean Render_beginLoadMap(Render_t* render, int mapNameID)
 
 		ioBuffer = render->ioBuffer;
 
-		strncpy(render->mapName, ioBuffer, MAPNAMESTRLEN);
+		SDL_memcpy(render->mapName, ioBuffer, MAPNAMESTRLEN);
+		render->mapName[MAPNAMESTRLEN - 1] = '\0';
 		render->ioBufferPos = MAPNAMESTRLEN;
 
 		r = DoomRPG_byteAtNext(ioBuffer, &render->ioBufferPos);
@@ -713,6 +715,7 @@ boolean Render_beginLoadMapData(Render_t* render)
 
 	SDL_free(render->mapStringsIDs);
 	render->mapStringsIDs = NULL;
+	render->mapStringCount = 0;
 	if (numStrings > 0) {
 		render->mapStringsIDs = SDL_malloc(numStrings * sizeof(char*));
 
@@ -1098,6 +1101,7 @@ boolean Render_loadTexels(Render_t* render)
 	}
 
 	SDL_free(ioBufferBase);
+	SDL_free(buff);	// (it was lost at every map)
 
 	render->texelMemory = DoomRPG_freeMemory() - render->texelMemory;
 	//printf("texelMemory %d\n", render->texelMemory);
@@ -1273,7 +1277,8 @@ void Render_render(Render_t* render, int viewx, int viewy, int viewz, unsigned i
 	render->viewAngle = viewangle;
 
 	//printf("pos %d\n", render->pitch * (render->screenY + render->doomRpg->doomCanvas->shakeY) + (render->screenX + render->doomRpg->doomCanvas->shakeX) * sizeof(short));
-	render->pixels = (short*)&render->framebuffer[render->pitch * (render->screenY + render->doomRpg->doomCanvas->shakeY) + (render->screenX + render->doomRpg->doomCanvas->shakeX) * sizeof(short)];
+	// (signed: shaken up or left it is a little before the buffer, and screenTop and screenLeft start inside)
+	render->pixels = (short*)(render->framebuffer + ((ptrdiff_t)render->pitch * (render->screenY + render->doomRpg->doomCanvas->shakeY) + (render->screenX + render->doomRpg->doomCanvas->shakeX) * (ptrdiff_t)sizeof(short)));
 
 	render->screenLeft = -render->doomRpg->doomCanvas->shakeX;
 	render->screenTop = -render->doomRpg->doomCanvas->shakeY;
@@ -2811,6 +2816,10 @@ void Render_SpanMode9(Render_t* render, int param_2, int param_3, int param_4, i
 
 void Render_draw2DSprite(Render_t* render, int weaponFrame, int flashFrame, int x, int y, byte renderMode, boolean damageBlend)
 {
+	if (!render->mediaBitShapeOffsets || !render->mediaSpriteIds || !render->shapeData) {	// (no map, no pictures)
+		return;
+	}
+
 	int i5;
 	int i6 = 32768 / render->screenWidth;
 	int i7 = 65536 / i6;

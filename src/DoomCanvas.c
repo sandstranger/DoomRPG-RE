@@ -457,7 +457,7 @@ void DoomCanvas_updateDialogBuffer(DoomCanvas_t* doomCanvas, const char* str,
     j = 0;
 
     doomCanvas->numDialogLines = 0;
-    strncpy(doomCanvas->dialogBuffer, str, sizeof(doomCanvas->dialogBuffer));
+    SDL_strlcpy(doomCanvas->dialogBuffer, str, sizeof(doomCanvas->dialogBuffer));
 
     strLen = SDL_strlen(doomCanvas->dialogBuffer);
     while (j < strLen) {
@@ -1476,7 +1476,7 @@ void DoomCanvas_drawSoftKeys(DoomCanvas_t* doomCanvas, char* softKeyLeft, char* 
 		}
 		else {
 			if (doomCanvas->softKeyLeft != softKeyLeft) {
-				strncpy(doomCanvas->softKeyLeft, softKeyLeft, sizeof(doomCanvas->softKeyLeft));
+				SDL_strlcpy(doomCanvas->softKeyLeft, softKeyLeft, sizeof(doomCanvas->softKeyLeft));
 			}
 
 			DoomRPG_setColor(doomCanvas->doomRpg, 0x313131);
@@ -1491,7 +1491,7 @@ void DoomCanvas_drawSoftKeys(DoomCanvas_t* doomCanvas, char* softKeyLeft, char* 
 		}
 		else {
 			if (doomCanvas->softKeyRight != softKeyRight) {
-				strncpy(doomCanvas->softKeyRight, softKeyRight, sizeof(doomCanvas->softKeyRight));
+				SDL_strlcpy(doomCanvas->softKeyRight, softKeyRight, sizeof(doomCanvas->softKeyRight));
 			}
 			DoomRPG_setColor(doomCanvas->doomRpg, 0x313131);
 			x1 += (doomCanvas->clipRect.w - 52);
@@ -2442,7 +2442,7 @@ void DoomCanvas_handlePasswordEvents(DoomCanvas_t* doomCanvas, int i)
 			z = true;
 		}
 
-		strncpy(doomCanvas->strPassCode, doomCanvas->passCode, sizeof(doomCanvas->strPassCode));
+		SDL_strlcpy(doomCanvas->strPassCode, doomCanvas->passCode, sizeof(doomCanvas->strPassCode));
 
 		for (j = len1; j < len2; j++) {
 			doomCanvas->strPassCode[j] = '_';
@@ -2758,8 +2758,8 @@ void DoomCanvas_loadEpilogueText(DoomCanvas_t* doomCanvas)
 	SDL_memset(rank, 0, sizeof(rank));
 
 	if (overall >= 80) {
-		strncpy(rank, "Master", sizeof(rank));
-		strncpy(doomCanvas->epilogueText[1],
+		SDL_strlcpy(rank, "Master", sizeof(rank));
+		SDL_strlcpy(doomCanvas->epilogueText[1],
 			"You have found\n"
 			"every secret and\n"
 			"killed every mon-\n"
@@ -2772,8 +2772,8 @@ void DoomCanvas_loadEpilogueText(DoomCanvas_t* doomCanvas)
 			, sizeof(*doomCanvas->epilogueText));
 	}
 	else if (overall >= 70) {
-		strncpy(rank, "Baddy", sizeof(rank));
-		strncpy(doomCanvas->epilogueText[1],
+		SDL_strlcpy(rank, "Baddy", sizeof(rank));
+		SDL_strlcpy(doomCanvas->epilogueText[1],
 			"Nice job. There\n"
 			"is only a little\n"
 			"more you need to\n"
@@ -2786,8 +2786,8 @@ void DoomCanvas_loadEpilogueText(DoomCanvas_t* doomCanvas)
 			, sizeof(*doomCanvas->epilogueText));
 	}
 	else if (overall >= 50) {
-		strncpy(rank, "Average", sizeof(rank));
-		strncpy(doomCanvas->epilogueText[1],
+		SDL_strlcpy(rank, "Average", sizeof(rank));
+		SDL_strlcpy(doomCanvas->epilogueText[1],
 			"You've beaten the\n"
 			"demons from Hell,\n"
 			"but we've seen\n"
@@ -2798,8 +2798,8 @@ void DoomCanvas_loadEpilogueText(DoomCanvas_t* doomCanvas)
 			, sizeof(*doomCanvas->epilogueText));
 	}
 	else {
-		strncpy(rank, "Chump", sizeof(rank));
-		strncpy(doomCanvas->epilogueText[1],
+		SDL_strlcpy(rank, "Chump", sizeof(rank));
+		SDL_strlcpy(doomCanvas->epilogueText[1],
 			"You've finished\n"
 			"the game, barely.\n"
 			"There's still much\n"
@@ -2889,6 +2889,9 @@ void DoomCanvas_loadMap(DoomCanvas_t* doomCanvas, int mapID)
 {
 	int stateNum;
 
+	if (mapID < 1 || mapID >= MAP_MAX) {	// (of a save that could not be read)
+		mapID = MAP_INTRO;
+	}
 	doomCanvas->loadMapID = mapID;
 	Sound_stopSounds(doomCanvas->doomRpg->sound);
 	if (doomCanvas->loadMapID == MAP_END_GAME) {
@@ -2976,6 +2979,10 @@ boolean DoomCanvas_loadMedia(DoomCanvas_t* doomCanvas)
 
 void DoomCanvas_LoadMenuMap(DoomCanvas_t* doomCanvas)
 {
+	// (the map that is there goes first: its monsters' lists were gone on with, null in the middle)
+	Render_freeRuntime(doomCanvas->doomRpg->render);
+	Game_unloadMapData(doomCanvas->doomRpg->game);
+
 	if (Render_beginLoadMap(doomCanvas->doomRpg->render, MAP_MENU))
 	{
 		if (Render_beginLoadMapData(doomCanvas->doomRpg->render))
@@ -3010,7 +3017,7 @@ void DoomCanvas_loadState(DoomCanvas_t* doomCanvas, int i, char* text)
 		doomCanvas->printMsg[0] = '\0';
 	}
 	else {
-		strncpy(doomCanvas->printMsg, text, sizeof(doomCanvas->printMsg));
+		SDL_strlcpy(doomCanvas->printMsg, text, sizeof(doomCanvas->printMsg));
 	}
 
 	DoomCanvas_setState(doomCanvas, ST_LOADING);
@@ -3229,7 +3236,7 @@ void DoomCanvas_playingState(DoomCanvas_t* doomCanvas)
 
 void DoomCanvas_prepareDialog(DoomCanvas_t* doomCanvas, char* str, boolean dialogBackSoftKey)
 {
-    strncpy(doomCanvas->originalDialogText, str, sizeof(doomCanvas->originalDialogText));
+    SDL_strlcpy(doomCanvas->originalDialogText, str, sizeof(doomCanvas->originalDialogText));
     DoomCanvas_updateDialogBuffer(doomCanvas, get_translation_ex(str, true), dialogBackSoftKey, true);
 }
 
@@ -3645,7 +3652,7 @@ void DoomCanvas_saveState(DoomCanvas_t* doomCanvas, int i, char* text)
 		doomCanvas->printMsg[0] = '\0';
 	}
 	else {
-		strncpy(doomCanvas->printMsg, text, sizeof(doomCanvas->printMsg));
+		SDL_strlcpy(doomCanvas->printMsg, text, sizeof(doomCanvas->printMsg));
 	}
 
 	DoomCanvas_setState(doomCanvas, ST_SAVING);

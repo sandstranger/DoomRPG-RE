@@ -1069,7 +1069,9 @@ void Game_loadPlayerState(Game_t* game, char* fileName)
 		File_readString(rw, game->doomRpg->player->NotebookString, sizeof(game->doomRpg->player->NotebookString), len);
 	}
 
-	SDL_RWclose(rw);
+	if (rw) {	// (a file that did not open: closing it crashed)
+		SDL_RWclose(rw);
+	}
 }
 
 void Game_loadState(Game_t* game, int i)
@@ -1120,6 +1122,11 @@ void Game_loadWorldState(Game_t* game)
 	{
 		// Map Entities
 		cnt = File_readInt(rw);
+		if (cnt != game->numEntities) {	// (the state of another map, or a damaged file: the map as it is)
+			printf("loadWorldState: %d entities, the map has %d\n", cnt, game->numEntities);
+			SDL_RWclose(rw);
+			return;
+		}
 		for (i = 0; i < cnt; i++) {
 			entity = &game->entities[i];
 			Game_unlinkEntity(game, entity);
@@ -1128,6 +1135,11 @@ void Game_loadWorldState(Game_t* game)
 			entity->linkIndex = (short)File_readShort(rw);
 
 			if ((entity->info & 0xffff) != 0) {
+				if ((entity->info & 65535) > (((entity->info & 0x200000) == 0) ? game->doomRpg->render->numSprites : game->doomRpg->render->linesLength)) {
+					entity->info = 0;	// (a damaged file)
+					SDL_RWclose(rw);
+					return;
+				}
 				if ((entity->info & 0x200000) == 0) {
 					sprite = &game->doomRpg->render->mapSprites[(entity->info & 65535) - 1];
 
@@ -1153,7 +1165,9 @@ void Game_loadWorldState(Game_t* game)
 							data2 = File_readByte(rw);
 							entity->def = EntityDef_find(game->doomRpg->entityDef, (byte)data, (byte)data2);
 							sprite->ent = entity;
-							sprite->info = (sprite->info & 0xFFFFFE00) | entity->def->tileIndex;
+							if (entity->def) {
+								sprite->info = (sprite->info & 0xFFFFFE00) | entity->def->tileIndex;
+							}
 						}
 					}
 					else if ((entity->info & 0x8000000) != 0) {
@@ -1206,7 +1220,7 @@ void Game_loadWorldState(Game_t* game)
 		
 		// Map Lines
 		cnt = File_readInt(rw);
-		for (i = 0; i < cnt; i++) {
+		for (i = 0; i < cnt && i < game->doomRpg->render->linesLength; i++) {
 			bData = File_readBoolean(rw);
 			if (bData) {
 				game->doomRpg->render->lines[i].flags |= 0x80;
@@ -1215,7 +1229,7 @@ void Game_loadWorldState(Game_t* game)
 		
 		// Map Sprites
 		cnt = File_readInt(rw);
-		for (i = 0; i < cnt; i++) {
+		for (i = 0; i < cnt && i < game->doomRpg->render->numMapSprites; i++) {
 			bData = File_readBoolean(rw);
 			if (bData) {
 				game->doomRpg->render->mapSprites[i].info |= 0x10000000;
@@ -1245,7 +1259,7 @@ void Game_loadWorldState(Game_t* game)
 
 		// GSprites
 		cnt = File_readInt(rw);
-		for (i = 0; i < cnt; i++) {
+		for (i = 0; i < cnt && i < MAX_CUSTOM_SPRITES; i++) {
 
 			anim = File_readByte(rw);
 			frame = File_readByte(rw);
@@ -1267,13 +1281,19 @@ void Game_loadWorldState(Game_t* game)
 			game->doomRpg->render->tileEvents[i] = (game->doomRpg->render->tileEvents[i] & 0xE1ffffff) | (File_readByte(rw) << 25);
 			int index = ((game->doomRpg->render->tileEvents[i] & 0x7FC00) >> 10) * BYTE_CODE_MAX;
 			int count = File_readInt(rw);
-			for (int j = 0; j < count; j++) {
-				game->doomRpg->render->mapByteCode[index + (File_readInt(rw) * BYTE_CODE_MAX) + BYTE_CODE_ARG2] = 0;
+			const int codes = ((game->doomRpg->render->tileEvents[i] & 0x1F80000) >> 19);
+			for (int j = 0; j < count && j < codes; j++) {
+				const int code = File_readInt(rw);
+				if (code >= 0 && code < codes) {
+					game->doomRpg->render->mapByteCode[index + (code * BYTE_CODE_MAX) + BYTE_CODE_ARG2] = 0;
+				}
 			}
 		}
 	}
 
-	SDL_RWclose(rw);
+	if (rw) {	// (a file that did not open: closing it crashed)
+		SDL_RWclose(rw);
+	}
 }
 
 void Game_monsterAI(Game_t* game)
@@ -1371,10 +1391,10 @@ boolean Game_performDoorEvent(Game_t* game, int codeId, int arg1, int flags)
 void Game_deleteSaveFiles(Game_t* game)
 {
 	printf("Removing saved state...\n");
-	remove("Config");
-	remove("Player");
-	remove("Player2");
-	remove("World");
+	File_removeSave("Config");
+	File_removeSave("Player");
+	File_removeSave("Player2");
+	File_removeSave("World");
 }
 
 void Game_remove(Game_t* game, Entity_t* entity)
@@ -1422,7 +1442,7 @@ boolean Game_executeEvent(Game_t* game, int event, int codeId, int arg1, int arg
 			game->newDestY = (i11 >> 8) & 255;
 			game->newDestY = 32 + (game->newDestY << 6);
 			game->newAngle = (i11 >> 16) & 255;
-			strncpy(game->newMapName, game->doomRpg->render->mapStringsIDs[arg1 & 255], sizeof(game->newMapName));
+			SDL_strlcpy(game->newMapName, game->doomRpg->render->mapStringsIDs[arg1 & 255], sizeof(game->newMapName));
 			break;
 		}
 
@@ -1766,8 +1786,10 @@ boolean Game_executeEvent(Game_t* game, int event, int codeId, int arg1, int arg
 
 		case EV_NOTE: { // EV_NOTE
 			str = game->doomRpg->player->NotebookString;
-			SDL_snprintf(str, sizeof(game->doomRpg->player->NotebookString),
-				"%s%s||", str, game->doomRpg->render->mapStringsIDs[arg1]);
+			// (it printed the notes into themselves, which has no defined result)
+			const size_t noted = SDL_strlen(str);
+			SDL_snprintf(str + noted, sizeof(game->doomRpg->player->NotebookString) - noted,
+				"%s||", game->doomRpg->render->mapStringsIDs[arg1]);
 			break;
 		}
 
@@ -1926,7 +1948,7 @@ void Game_saveConfig(Game_t* game, int num)
 	int version;
 	//printf("saveConfig %d\event", num);
 
-	rw = SDL_RWFromFile("Config", "w");
+	rw = File_openSave("Config");
 
 	version = CONFIG_VERSION;
 	File_writeInt(rw, version);
@@ -1954,7 +1976,7 @@ void Game_saveConfig(Game_t* game, int num)
 		}
 	}
 
-	SDL_RWclose(rw);
+	File_closeSave(rw, "Config");
 }
 
 void Game_savePlayerState(Game_t* game, char* fileName, char* fileMapName, int x, int y, int angle)
@@ -1964,11 +1986,15 @@ void Game_savePlayerState(Game_t* game, char* fileName, char* fileMapName, int x
 
 	printf("savePlayerState storeName: %s mapName: %s viewX: %d viewY: %d viewAngle: %d\n", fileName, fileMapName, x, y, angle);
 
-	rw = SDL_RWFromFile(fileName, "w");
+	rw = File_openSave(fileName);
+	if (!rw) {
+		printf("savePlayerState: (%s)\n", SDL_GetError());
+		return;
+	}
 
 	len = ((SDL_strlen(fileMapName) + 1) << 16) >> 16;
 	File_writeShort(rw, len);
-	SDL_RWwrite(rw, fileMapName, len, 1);
+	File_writeBytes(rw, fileMapName, len);
 
 	// Player
 	File_writeInt(rw, x);
@@ -2008,13 +2034,16 @@ void Game_savePlayerState(Game_t* game, char* fileName, char* fileMapName, int x
 
 	len = ((SDL_strlen(game->doomRpg->player->NotebookString) + 1) << 16) >> 16;
 	File_writeShort(rw, len);
-	SDL_RWwrite(rw, game->doomRpg->player->NotebookString, len, 1);
+	File_writeBytes(rw, game->doomRpg->player->NotebookString, len);
 
-	SDL_RWclose(rw);
+	File_closeSave(rw, fileName);
 }
 
 void Game_saveState(Game_t* game, int mapId, int x, int y, int angleDir, boolean z)
 {
+	if (mapId < 1 || mapId >= MAP_MAX) {	// (the main menu's map 0 has no file: a name from before the table was saved, and that save crashed)
+		return;
+	}
 	printf("Saving state on %d at x:%d y:%d dir:%d\n", mapId, x, y, angleDir);
 
 	if (game->doomRpg->doomCanvas->imgFont.imgBitmap) {
@@ -2054,7 +2083,7 @@ void Game_saveWorldState(Game_t* game)
 	GameSprite_t* gSprite;
 	int i, j;
 
-	rw = SDL_RWFromFile("World", "wb");
+	rw = File_openSave("World");
 
 	// Map Entities
 	File_writeInt(rw, game->numEntities);
@@ -2193,7 +2222,7 @@ void Game_saveWorldState(Game_t* game)
 	}
 	
 
-	SDL_RWclose(rw);
+	File_closeSave(rw, "World");
 }
 
 void Game_setLineLocked(Game_t* game, int index, boolean z, boolean z2)

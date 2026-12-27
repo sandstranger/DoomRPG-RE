@@ -273,7 +273,7 @@ fixed_t	DoomRPG_FixedMul(fixed_t a, fixed_t b);
 fixed_t	DoomRPG_FixedDiv(fixed_t a, fixed_t b);
 fixed_t	DoomRPG_FixedDiv2(fixed_t a, fixed_t b);
 
-void DoomRPG_Error(const char* fmt, ...);
+__attribute__((noreturn)) void DoomRPG_Error(const char* fmt, ...);
 unsigned int DoomRPG_GetTimeMS(void);
 unsigned int DoomRPG_GetUpTimeMS(void);
 int DoomRPG_freeMemory(void);
@@ -324,6 +324,10 @@ int DoomRPG_randNextInt(Random_t* rand);
 
 void DoomRPG_notifyDestroyed(DoomRPG_t* doomrpg);
 
+SDL_RWops* File_openSave(const char* name);
+void File_closeSave(SDL_RWops* rw, const char* name);
+void File_removeSave(const char* name);
+void File_writeBytes(SDL_RWops* rw, const void* data, int size);
 void File_writeBoolean(SDL_RWops* rw, int i);
 void File_writeByte(SDL_RWops* rw, int i);
 void File_writeShort(SDL_RWops* rw, int i);
