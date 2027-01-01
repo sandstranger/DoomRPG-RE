@@ -1243,6 +1243,9 @@ void Game_loadWorldState(Game_t* game)
 						if (data != -1) {
 							data2 = File_readByte(rw);
 							entity->def = EntityDef_find(game->doomRpg->entityDef, (byte)data, (byte)data2);
+							if (!entity->def) {	// (a damaged file: the world's, as of entity 0)
+								entity->def = game->entities[0].def;
+							}
 							sprite->ent = entity;
 							if (entity->def) {
 								sprite->info = (sprite->info & 0xFFFFFE00) | entity->def->tileIndex;
@@ -1252,9 +1255,11 @@ void Game_loadWorldState(Game_t* game)
 					else if ((entity->info & 0x8000000) != 0) {
 						data = File_readByte(rw);
 						data2 = File_readByte(rw);
-						entity->def = EntityDef_find(game->doomRpg->entityDef, (byte)data, (byte)data2);
-						sprite->info = (sprite->info & 0xFFFFFE00) | entity->def->tileIndex;
-						
+						EntityDef_t* def = EntityDef_find(game->doomRpg->entityDef, (byte)data, (byte)data2);
+						if (def) {	// (a damaged file's kind that there is not: the one it has)
+							entity->def = def;
+							sprite->info = (sprite->info & 0xFFFFFE00) | def->tileIndex;
+						}
 					}
 					else {
 						sprite->info = (sprite->info & 0xFFFFFE00) | File_readShort(rw);
