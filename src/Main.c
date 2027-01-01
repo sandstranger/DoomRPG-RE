@@ -296,10 +296,10 @@ void onNativeResume() {
 static void onResume() {
     double gain = 0;
 
-    if (!__atomic_exchange_n(&soundWasPaused, false, __ATOMIC_ACQ_REL)) return;
+    if (!__atomic_exchange_n(&soundWasPaused, false, __ATOMIC_ACQ_REL) || !fluidSynth.synth) return;   // (no synth: the sound is closed)
 
     Mix_Resume(-1);
-    if (fluidSynth.synth && fluidSynth.settings && fluid_settings_getnum(fluidSynth.settings, "synth.gain", &gain) == FLUID_OK)
+    if (fluidSynth.settings && fluid_settings_getnum(fluidSynth.settings, "synth.gain", &gain) == FLUID_OK)
         fluid_synth_set_gain(fluidSynth.synth, (float)gain);
 }
 
@@ -308,9 +308,10 @@ void onNativePause() {
 }
 
 static void onPause() {
+    if (!fluidSynth.synth) return;   // (the sound is not open yet, or closed already)
+
     Mix_Pause(-1);
-    if (fluidSynth.synth)
-        fluid_synth_set_gain(fluidSynth.synth, 0.0f);
+    fluid_synth_set_gain(fluidSynth.synth, 0.0f);
     __atomic_store_n(&soundWasPaused, true, __ATOMIC_RELEASE);
 }
 

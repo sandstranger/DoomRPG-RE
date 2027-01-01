@@ -647,7 +647,13 @@ void SDL_CloseAudio(void) {
 	delete_fluid_audio_driver(fluidSynth.adriver);
 	delete_fluid_synth(fluidSynth.synth);
 	delete_fluid_settings(fluidSynth.settings);
+	// (a pause or a resume may still come, while the window goes)
+	fluidSynth.adriver = NULL;
+	fluidSynth.synth = NULL;
+	fluidSynth.settings = NULL;
 
+	// Left open, the mixer's thread played on into the stream while SDL_Quit took it apart
+	Mix_CloseAudio();
 	Mix_Quit();
 }
 

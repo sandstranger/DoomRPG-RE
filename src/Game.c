@@ -1111,6 +1111,76 @@ void Game_loadState(Game_t* game, int i)
 	game->isLoaded = true;
 }
 
+// The whole file read through, nothing of the map touched: false when it ends too soon, or is of another map. (Its entities were
+// put back one by one before: of a file cut short the rest lost their sprites, and the first monster that moved crashed)
+static boolean Game_checkWorldState(Game_t* game, SDL_RWops* rw)
+{
+	const Render_t* render = game->doomRpg->render;
+	int i, cnt;
+
+	File_startReading();
+
+	cnt = File_readInt(rw);
+	if (cnt != game->numEntities) {
+		return false;
+	}
+	for (i = 0; i < cnt && !File_readFailed(); i++) {
+		const Entity_t* entity = &game->entities[i];
+		const int info = File_readInt(rw);
+		const int index = info & 0xffff;
+
+		File_skip(rw, 2);
+		// (the map's own entities keep the sprite or the line they have; the dropped things come and go)
+		if (i < game->firstDropIndex && ((info ^ entity->info) & 0x20ffff) != 0) {
+			return false;
+		}
+		if (index == 0) {
+			continue;
+		}
+		if ((info & 0x200000) == 0) {
+			if (index > render->numSprites) {
+				return false;
+			}
+			File_skip(rw, 2 + 4 + 4 + 1);
+			if (entity->monster != NULL) {
+				File_skip(rw, 1 + 4 + 4);
+			}
+			else if (i >= game->firstDropIndex && i < game->firstDropIndex + 8) {
+				if (File_readByte(rw) != -1) {
+					File_skip(rw, 1);
+				}
+			}
+			else {
+				File_skip(rw, 2);
+			}
+		}
+		else {
+			if (index > render->linesLength) {
+				return false;
+			}
+			if ((File_readInt(rw) & 28) != 0) {
+				File_skip(rw, 2 + 4 * 4);
+			}
+		}
+	}
+
+	cnt = File_readInt(rw);
+	File_skip(rw, SDL_min(cnt, render->linesLength));
+	cnt = File_readInt(rw);
+	File_skip(rw, SDL_min(cnt, render->numMapSprites));
+	File_skip(rw, sizeof(render->mapFlags));
+	File_skip(rw, 4 * 4 + 1 + 4 * 3 + 1);	// the power couplings, the portal, the spawned ones, the drop index, the teleporter
+	cnt = File_readInt(rw);
+	File_skip(rw, SDL_min(cnt, MAX_CUSTOM_SPRITES) * (1 + 1 + 4 + 4));
+	File_skip(rw, 2 + 2);
+	for (i = 0; i < render->numTileEvents && !File_readFailed(); i++) {
+		File_skip(rw, 1);
+		cnt = File_readInt(rw);
+		File_skip(rw, SDL_min(cnt, (render->tileEvents[i] & 0x1F80000) >> 19) * 4);
+	}
+	return !File_readFailed();
+}
+
 void Game_loadWorldState(Game_t* game)
 {
 	SDL_RWops* rw;
@@ -1128,13 +1198,14 @@ void Game_loadWorldState(Game_t* game)
 	rw = SDL_RWFromFile("World", "rb");
 	if (rw)
 	{
-		// Map Entities
-		cnt = File_readInt(rw);
-		if (cnt != game->numEntities) {	// (the state of another map, or a damaged file: the map as it is)
-			printf("loadWorldState: %d entities, the map has %d\n", cnt, game->numEntities);
+		if (!Game_checkWorldState(game, rw) || SDL_RWseek(rw, 0, RW_SEEK_SET) != 0) {	// (the state of another map, or a damaged file: the map as it is)
+			printf("loadWorldState: a damaged file, or of another map\n");
 			SDL_RWclose(rw);
 			return;
 		}
+
+		// Map Entities
+		cnt = File_readInt(rw);
 		for (i = 0; i < cnt; i++) {
 			entity = &game->entities[i];
 			Game_unlinkEntity(game, entity);

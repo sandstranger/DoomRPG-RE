@@ -335,6 +335,9 @@ void File_writeInt(SDL_RWops* rw, int i);
 void File_writeLong(SDL_RWops* rw, int i);
 
 boolean File_readBoolean(SDL_RWops* rw);
+void File_startReading(void);
+boolean File_readFailed(void);
+void File_skip(SDL_RWops* rw, int size);
 int File_readByte(SDL_RWops* rw);
 uint16_t File_readShort(SDL_RWops* rw);
 int File_readInt(SDL_RWops* rw);

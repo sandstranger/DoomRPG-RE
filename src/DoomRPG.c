@@ -1305,6 +1305,33 @@ boolean File_readBoolean(SDL_RWops* rw)
 }
 
 
+// Whether a read since File_startReading went past the file's end
+static boolean readFailed = false;
+
+void File_startReading(void)
+{
+	readFailed = false;
+}
+
+boolean File_readFailed(void)
+{
+	return readFailed;
+}
+
+void File_skip(SDL_RWops* rw, int size)
+{
+	byte bytes[32];
+
+	while (size > 0) {
+		const int part = size < (int)sizeof(bytes) ? size : (int)sizeof(bytes);
+		if (!rw || SDL_RWread(rw, bytes, part, 1) != 1) {
+			readFailed = true;
+			return;
+		}
+		size -= part;
+	}
+}
+
 int File_readByte(SDL_RWops* rw)
 {
     uint8_t bData = 0;
@@ -1315,6 +1342,7 @@ int File_readByte(SDL_RWops* rw)
 
         if (read != 1) {	// (a file cut short: zeroes past its end, as the other reads give. It quit the game, at every start if it was the config)
             printf("File_readByte: failed to read byte at pos %d\n", (int)SDL_RWtell(rw));
+            readFailed = true;
             return 0;
         }
 
@@ -1335,6 +1363,7 @@ uint16_t File_readShort(SDL_RWops* rw)
     uint8_t bytes[2] = { 0 };
     if (!rw || SDL_RWread(rw, bytes, 1, 2) != 2) {
         printf("File_readShort: failed to read 2 bytes\n");
+        readFailed = true;
     }
     return (uint16_t)(bytes[0] | (bytes[1] << 8));
 }
@@ -1344,7 +1373,10 @@ int File_readInt(SDL_RWops* rw)
 	int iData = 0;	// (what's left when the file is short)
 
 	if (rw) {
-		SDL_RWread(rw, &iData, sizeof(int), 1);
+		if (SDL_RWread(rw, &iData, sizeof(int), 1) != 1) {
+			iData = 0;
+			readFailed = true;
+		}
 	}
 
 	return (int)SDL_SwapLE32(iData);
